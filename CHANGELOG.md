@@ -1,3 +1,12 @@
+# v3.0.0 — 2026-12-15
+
+- Prioritize WeChat service domains, mainland banking, Alipay, WeChat Pay, UnionPay and Cloud QuickPass, and common domestic apps.
+- Restrict the managed WeChat snapshot to domain and CIDR rules so links opened in WeChat follow their destination's policy.
+- Evaluate explicit overseas and managed proxy rules before the general `.cn` fallback. Keep overseas groups pinned to the selected node.
+- Prioritize Douyin account, live and video domains. Route TikTok live and CDN hosts through the selected proxy, with host-specific exceptions on shared CDNs.
+- Keep Starbucks China and Blued China direct. Narrow the Microsoft short-link rule and let Tencent Cloud traffic follow its service and regional rules.
+- Validate representative payment, banking, WeChat, Douyin, TikTok and other overseas service routes during weekly refreshes.
+
 # v2.2.1 — 2026-10-23
 
 - Pin overseas categories, social media, and application DNS to the device's selected PROXY node.

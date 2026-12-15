@@ -164,6 +164,17 @@ try {
         $lines = Get-Content -LiteralPath $destination -Encoding UTF8
         $modified = $false
 
+        if ($name -eq 'WeChat.list') {
+            # App user agents also appear on unrelated sites inside the WeChat browser.
+            # Match the service's domains and explicit CIDRs without hostname substrings.
+            $lines = @($lines | Where-Object {
+                $rule = $_.Trim()
+                -not $rule -or $rule.StartsWith('#') -or
+                    $rule -match '^(DOMAIN(-SUFFIX)?|IP-CIDR6?),'
+            })
+            $modified = $true
+        }
+
         if ($excludedRules.ContainsKey($name)) {
             $excluded = @($excludedRules[$name])
             $lines = @($lines | Where-Object { $_.Trim() -notin $excluded })
@@ -199,7 +210,7 @@ try {
             $summaryLabel = if ($name -eq 'ChinaIP.list') {
                 'no-resolve hardening'
             }
-            elseif ($requiredRules.ContainsKey($name)) {
+            elseif ($name -eq 'WeChat.list' -or $requiredRules.ContainsKey($name)) {
                 'curation'
             }
             else {

@@ -34,7 +34,7 @@ Add a configuration from URL in Shadowrocket and paste the address above. Update
 ## Required Shadowrocket Mode
 
 - Set Shadowrocket global routing to `Configuration` (`配置`), not `Proxy` (`代理`).
-- `Domestic` and `PayPal` are pinned to `DIRECT`. PayPal and ToDesk domains also use literal `DIRECT` rules before every remote rule set, so an old saved group selection cannot send them to a proxy.
+- `Domestic` and `PayPal` are pinned to `DIRECT`. PayPal, ToDesk, and core WeChat domains also use literal `DIRECT` rules before every remote rule set, so an old saved group selection cannot send them to a proxy.
 - Update this configuration from its existing URL, activate it, and reconnect Shadowrocket once to close old proxy connections.
 - Overseas categories, including `Social`, `TikTok`, `Telegram`, `YouTube`, `DNS`, `Global`, and `Final`, are pinned to `PROXY`. Select the intended fixed node on the home screen for each device; a failed proxy does not fall back to DIRECT.
 - Shadowrocket can retain an old manual policy selection after a subscription update. The `policy-select-name` values define clean-import defaults but do not override a selection already saved by the app.
@@ -68,7 +68,9 @@ Rules are evaluated in this order:
 9. `GEOIP,CN,Domestic,no-resolve`
 10. `FINAL,Final`
 
-TikTok-specific rules are evaluated before the shared ByteDance fallback, so TikTok stays proxied while Douyin remains direct. Mainland AI services such as DeepSeek, Doubao, Kimi, Qwen, and Zhipu stay in `Domestic`; overseas AI services are evaluated in `AI` before vendor-wide Google, Microsoft, X, and CDN rules. Broad overseas classification is evaluated before broad mainland classification, with audited domestic overlap exceptions above both layers.
+TikTok-specific rules are evaluated before the shared ByteDance fallback, so TikTok stays proxied while Douyin remains direct. Mainland AI services such as DeepSeek, Doubao, Kimi, Qwen, and Zhipu stay in `Domestic`; overseas AI services are evaluated in `AI` before vendor-wide Google, Microsoft, X, and CDN rules. Broad overseas classification is evaluated before the general `.cn` fallback and broad mainland classification, with audited domestic overlap exceptions above those layers.
+
+Core WeChat domains cover login, message transport, media, file transfer, mini program infrastructure, and payment. The weekly WeChat snapshot accepts exact domains, domain suffixes, and explicit CIDRs. Links opened inside WeChat follow the destination's policy. Mainland banking, Alipay and Ant Group, WeChat Pay, UnionPay and Cloud QuickPass, and common domestic retail, delivery, transport, map, and short-video services have priority rules before the managed rule sets.
 
 The local `rules/` snapshots are sourced from the MIT-licensed [Repcz/Tool](https://github.com/Repcz/Tool) Shadowrocket rules. See `THIRD_PARTY_NOTICES.md`.
 
@@ -99,3 +101,5 @@ Never commit node passwords, UUIDs, private keys, or subscription tokens. Keep n
 PayPal and ToDesk use the device's current network exit. On a mainland network this is the local mainland IP. DIRECT does not create a mainland IP when the device itself is abroad. ToDesk domain coverage follows its official `*.todesk.com` firewall guidance: https://www.todesk.com/helpcenter/solo-63.html . iOS cannot use Windows process rules; unknown relay IPs may still require a connection-log check on the actual phone. No broad UDP port bypass is enabled.
 
 Clash subscriptions are maintained at the existing Sublink Worker URL separately. Updating Shadowrocket node subscriptions alone does not refresh this routing configuration. Keep global routing on Configuration. The URL above is unchanged.
+
+After updating the configuration on an iPhone, check login, messaging, attachment transfer, a voice call, and a mini program on both Wi-Fi and cellular data. Check that the affected connections show `DIRECT` or `Domestic` and that an overseas site opened inside WeChat follows its own policy.

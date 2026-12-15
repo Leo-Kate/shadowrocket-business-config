@@ -159,7 +159,12 @@ foreach ($name in @('Apple', 'Microsoft', 'Google', 'AI', 'Social', 'Telegram', 
     ) ($groups[$name].Members -join ',')
 }
 $checks += Add-Check 'udp-no-direct-fallback' ($general['udp-policy-not-supported-behaviour'] -eq 'REJECT') $general['udp-policy-not-supported-behaviour']
-$criticalDomains = @('paypal.com', 'paypalobjects.com', 'paypal.cn', 'paypal.me', 'paypalcorp.com', 'paypal-mktg.com', 'paypal.work', 'todesk.com')
+$criticalDomains = @(
+    'paypal.com', 'paypalobjects.com', 'paypal.cn', 'paypal.me', 'paypalcorp.com',
+    'paypal-mktg.com', 'paypal.work', 'todesk.com', 'qq.com', 'wechat.com',
+    'wechatos.net', 'servicewechat.com', 'weixin.com', 'weixinbridge.com',
+    'qpic.cn', 'qlogo.cn', 'tenpay.com'
+)
 $firstRemoteSet = ($rules | Where-Object { $_.Type -eq 'RULE-SET' } | Select-Object -First 1).Line
 foreach ($domain in $criticalDomains) {
     $first = $rules | Where-Object { $_.Type -eq 'DOMAIN-SUFFIX' -and $_.Value -eq $domain } | Select-Object -First 1
@@ -279,6 +284,13 @@ $checks += Add-Check 'inline-ip-no-resolve' (
     $inlineResolveErrors.Count -eq 0
 ) "errors=$($inlineResolveErrors.Count); first=$($inlineResolveErrors | Select-Object -First 1 -ExpandProperty Raw)"
 
+$tencentAsnDirectRules = @($rules | Where-Object {
+    $_.Type -eq 'IP-ASN' -and $_.Value -eq '132203' -and $_.Policy -in @('DIRECT', 'Domestic')
+})
+$checks += Add-Check 'tencent-asn-no-direct-rule' (
+    $tencentAsnDirectRules.Count -eq 0
+) "direct rules for AS132203=$($tencentAsnDirectRules.Count)"
+
 $finalRules = @($rules | Where-Object { $_.Type -eq 'FINAL' })
 $chinaGeoRules = @($rules | Where-Object { $_.Type -eq 'GEOIP' -and $_.Value.ToUpperInvariant() -eq 'CN' })
 $checks += Add-Check 'single-final' (
@@ -327,6 +339,23 @@ $checks += Add-Check 'tiktok-user-agent' (
     $tiktokUserAgentRules.Count -eq 1 -and
     $tiktokUserAgentRules[0].Line -lt $chinaDomainSetRule.Line
 ) "count=$($tiktokUserAgentRules.Count); line=$($tiktokUserAgentRules[0].Line); china-domain=$($chinaDomainSetRule.Line)"
+
+$tiktokSetRules = @($rules | Where-Object {
+    $_.Type -eq 'RULE-SET' -and $_.Value -match '/TikTok\.list$'
+})
+$sharedByteDanceDomains = @('byteimg.com', 'bytedance.com', 'bytedance.net', 'pstatp.com', 'snssdk.com')
+$sharedByteDanceRules = @($rules | Where-Object {
+    $_.Type -eq 'DOMAIN-SUFFIX' -and $_.Value -in $sharedByteDanceDomains
+})
+$earlyOrProxiedByteDanceRules = @($sharedByteDanceRules | Where-Object {
+    $_.Policy -ne 'Domestic' -or $_.Line -le $tiktokSetRules[0].Line
+})
+$checks += Add-Check 'tiktok-before-shared-bytedance' (
+    $tiktokSetRules.Count -eq 1 -and
+    $tiktokSetRules[0].Policy -eq 'TikTok' -and
+    @($sharedByteDanceRules.Value | Sort-Object -Unique).Count -eq $sharedByteDanceDomains.Count -and
+    $earlyOrProxiedByteDanceRules.Count -eq 0
+) "TikTok list count=$($tiktokSetRules.Count); shared suffixes=$($sharedByteDanceRules.Value -join ', '); early or proxied shared rules=$($earlyOrProxiedByteDanceRules.Count)"
 
 $microsoftSetRule = $rules | Where-Object {
     $_.Type -eq 'RULE-SET' -and $_.Value -match '/Microsoft\.list$'
@@ -393,6 +422,21 @@ foreach ($rule in @($rules | Where-Object { $_.Type -eq 'RULE-SET' })) {
 }
 $checks += Add-Check 'rule-set-mirrors' ($ruleSetErrors.Count -eq 0) "sets=$($localRuleSets.Count); errors=$($ruleSetErrors.Count)"
 $checks += Add-Check 'managed-rule-count' ($localRuleSets.Count -eq 22) "sets=$($localRuleSets.Count)"
+
+$wechatSets = @($rules | Where-Object { $_.Type -eq 'RULE-SET' -and $_.Value -match '/WeChat\.list$' })
+$unsafeWechatRules = @(Get-Content -LiteralPath (Join-Path $rulesDir 'WeChat.list') -Encoding UTF8 |
+    ForEach-Object { $_.Trim() } |
+    Where-Object { $_ -and -not $_.StartsWith('#') -and $_ -notmatch '^(DOMAIN(-SUFFIX)?|IP-CIDR6?),' })
+$checks += Add-Check 'wechat-service-scope' (
+    $wechatSets.Count -eq 1 -and $wechatSets[0].Policy -eq 'DIRECT' -and
+    $unsafeWechatRules.Count -eq 0
+) "sets=$($wechatSets.Count); unsafe=$($unsafeWechatRules.Count)"
+
+$cnFallback = @($rules | Where-Object { $_.Type -eq 'DOMAIN-SUFFIX' -and $_.Value -eq 'cn' })
+$checks += Add-Check 'cn-fallback-priority' (
+    $cnFallback.Count -eq 1 -and $cnFallback[0].Policy -eq 'Domestic' -and
+    $proxySetRule.Line -lt $cnFallback[0].Line -and $cnFallback[0].Line -lt $chinaDomainSetRule.Line
+) "count=$($cnFallback.Count)"
 
 $unsafeManagedRules = @(
     @{ File = 'AI.list'; Rule = 'DOMAIN,api.github.com' },
@@ -625,14 +669,59 @@ $routeTests = [ordered]@{
     'weixin.qq.com' = 'DIRECT'
     'long.weixin.qq.com' = 'DIRECT'
     'short.weixin.qq.com' = 'DIRECT'
-    'mmsns.qpic.cn' = 'Domestic'
-    'mmbiz.qpic.cn' = 'Domestic'
+    'mmsns.qpic.cn' = 'DIRECT'
+    'mmbiz.qpic.cn' = 'DIRECT'
+    'filehelper.weixin.qq.com' = 'DIRECT'
+    'wxapp.tc.qq.com' = 'DIRECT'
+    'res.servicewechat.com' = 'DIRECT'
+    'weixin110.qq.com' = 'DIRECT'
+    'api.mch.weixin.qq.com' = 'DIRECT'
+    'wx.tenpay.com' = 'DIRECT'
+    'file.wechatos.net' = 'DIRECT'
+    'wechat.com.example.invalid' = 'Final'
+    '101.226.129.example.invalid' = 'Final'
     'vweixinf.tc.qq.com' = 'DIRECT'
     'apd-pcdnwxlogin.teg.tencent-cloud.net' = 'DIRECT'
     'www.alipay.com' = 'Domestic'
+    'render.alipay.com' = 'Domestic'
+    'gw.alipayobjects.com' = 'Domestic'
+    'www.antgroup.com' = 'Domestic'
+    'wallet.95516.net' = 'Domestic'
+    'www.95516.com' = 'Domestic'
+    'www.unionpay.com' = 'Domestic'
+    'mobile.abchina.com' = 'Domestic'
+    'mobile.ccb.com' = 'Domestic'
+    'www.boc.cn' = 'Domestic'
+    'www.bankcomm.com' = 'Domestic'
+    'www.psbc.com' = 'Domestic'
+    'www.cgbchina.com.cn' = 'Domestic'
+    'www.cbhb.com.cn' = 'Domestic'
+    'www.czbank.com' = 'Domestic'
+    'www.hfbank.com.cn' = 'Domestic'
+    'www.njcb.com.cn' = 'Domestic'
+    'www.hzbank.com.cn' = 'Domestic'
+    'www.cqcbank.com' = 'Domestic'
+    'www.suzhoubank.com' = 'Domestic'
+    'www.webank.com' = 'Domestic'
+    'www.mybank.cn' = 'Domestic'
+    'otherwise-unlisted.example-bank.cn' = 'Domestic'
+    'www.starbucks.com.cn' = 'Domestic'
+    'www.blued.cn' = 'Domestic'
+    'probe-aka.example.cn' = 'Domestic'
+    'www.starbucks.com' = 'Global'
+    'www.blued.com' = 'Global'
+    'aka.ms' = 'Microsoft'
+    'alipay.com.example.invalid' = 'Final'
     'www.paypal.com' = 'DIRECT'
     'api.braintreegateway.com' = 'DIRECT'
     'www.douyin.com' = 'Domestic'
+    'live.douyin.com' = 'Domestic'
+    'sso.douyin.com' = 'Domestic'
+    'douyinliving.com' = 'Domestic'
+    'douyinvideo.net' = 'Domestic'
+    'idouyinvod.com' = 'Domestic'
+    'p3-sign.douyinpic.com' = 'Domestic'
+    'p3-juejin.byteimg.com' = 'Domestic'
     'www.bytedance.com' = 'Domestic'
     'www.taobao.com' = 'Domestic'
     'www.jd.com' = 'Domestic'
@@ -640,11 +729,15 @@ $routeTests = [ordered]@{
     'www.bilibili.com' = 'Domestic'
     'mobile.icbc.com.cn' = 'Domestic'
     'www.pinduoduo.com' = 'Domestic'
+    'img.pddpic.com' = 'Domestic'
     'www.meituan.com' = 'Domestic'
+    'www.dianping.com' = 'Domestic'
     'www.ele.me' = 'Domestic'
     'www.12306.cn' = 'Domestic'
     'www.didiglobal.com' = 'Domestic'
+    'www.didichuxing.com' = 'Domestic'
     'www.kuaishou.com' = 'Domestic'
+    'api.kuaishouapp.com' = 'Domestic'
     'www.cnki.net' = 'Domestic'
     'www.cqvip.com' = 'Domestic'
     'www.kuke.com' = 'Domestic'
@@ -665,18 +758,29 @@ $routeTests = [ordered]@{
     'mail.google.com' = 'Google'
     'www.google.cn' = 'Google'
     'www.youtube.com' = 'YouTube'
+    'i.ytimg.com' = 'YouTube'
     'www.tiktok.com' = 'TikTok'
+    'accounts.tiktok.com' = 'TikTok'
+    'webcast.tiktok.com' = 'TikTok'
     'v16.tiktokcdn.com' = 'TikTok'
+    'tlivecdn.com' = 'TikTok'
+    'p16-tiktokcdn-com.akamaized.net' = 'TikTok'
     'p1-tt.byteimg.com' = 'TikTok'
+    'p9-tt.byteimg.com' = 'TikTok'
+    'unlisted-customer.akamaized.net' = 'Global'
     'www.capcut.com' = 'TikTok'
     'www.instagram.com' = 'Social'
+    'scontent.cdninstagram.com' = 'Social'
     'www.facebook.com' = 'Social'
+    'static.xx.fbcdn.net' = 'Social'
     'www.threads.net' = 'Social'
     'www.reddit.com' = 'Social'
     'web.whatsapp.com' = 'Social'
+    'media.fna.whatsapp.net' = 'Social'
     'x.com' = 'Social'
     'www.linkedin.cn' = 'Social'
     'api.telegram.org' = 'Telegram'
+    'cdn1.telesco.pe' = 'Telegram'
     'chatgpt.com' = 'AI'
     'api.openai.com' = 'AI'
     'claude.ai' = 'AI'
