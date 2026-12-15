@@ -28,6 +28,7 @@ function Add-Check {
 $sections = @()
 $section = ''
 $general = @{}
+$updateUrlCount = 0
 $groups = @{}
 $rules = @()
 
@@ -46,7 +47,9 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
 
     if ($section -eq 'General' -and $trimmed.Contains('=')) {
         $pair = $trimmed.Split('=', 2)
-        $general[$pair[0].Trim().ToLowerInvariant()] = $pair[1].Trim()
+        $key = $pair[0].Trim().ToLowerInvariant()
+        if ($key -eq 'update-url') { $updateUrlCount++ }
+        $general[$key] = $pair[1].Trim()
         continue
     }
 
@@ -92,6 +95,11 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
 $checks = @()
 $sectionNames = ($sections | ForEach-Object { $_.Name }) -join ','
 $checks += Add-Check 'sections' ($sectionNames -eq 'General,Proxy Group,Rule,Host,URL Rewrite') $sectionNames
+
+$expectedUpdateUrl = 'https://raw.githubusercontent.com/Leo-Kate/shadowrocket-business-config/main/Shadowrocket_Business_Stable.conf'
+$checks += Add-Check 'profile-update-url' (
+    $updateUrlCount -eq 1 -and $general['update-url'] -ceq $expectedUpdateUrl
+) "entries=$updateUrlCount, matches=$($general['update-url'] -ceq $expectedUpdateUrl)"
 
 $checks += Add-Check 'dns-main' (
     $general['dns-server'] -eq 'https://223.5.5.5/dns-query'

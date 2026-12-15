@@ -1,3 +1,8 @@
+# v3.0.3 — 2026-12-15
+
+- Set the profile's `update-url` in `[General]` to the existing raw configuration URL. Leave all routing policies, DNS settings and 22 remote lists unchanged.
+- Validate that the profile declares the exact update URL once. Document how to import a fresh copy when an older profile reports an invalid URL.
+
 # v3.0.2 — 2026-12-15
 
 - Refresh 10 of the 22 managed lists at their existing URLs. Keep home-screen nodes independent of routing updates.

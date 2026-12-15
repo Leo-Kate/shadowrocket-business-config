@@ -8,7 +8,11 @@ Long-running routing configuration for iPhone Shadowrocket.
 https://raw.githubusercontent.com/Leo-Kate/shadowrocket-business-config/main/Shadowrocket_Business_Stable.conf
 ```
 
-在小火箭「配置」页更新并启用 `Shadowrocket_Business_Stable.conf`。第一次使用时从上面的固定地址添加配置。已有这个地址就直接更新原配置。确认首行显示 `v3.0.2`，并刷新配置引用的远程规则集。全局路由选「配置」，首页选好原节点，重连一次。节点照旧独立维护，无需转换或逐条导入 22 个规则集。
+1. 已有配置能正常更新时，直接在「配置」页更新。首次添加或旧配置提示「错误的 URL」时，保留旧配置，点「＋」粘贴上面的完整地址，下载一份新配置。如提示重名，先备份或重命名旧文件。
+2. 查看新文件首行是否为 `v3.0.3`，确认 `[General]` 下的 `update-url` 指向上面的地址。选「使用配置」，再点新文件旁的「更新」测试。
+3. 全局路由选「配置」，首页保留原节点，重连一次。需要时刷新配置引用的远程规则集，无需逐条添加这 22 份规则。
+
+如果从「＋」也无法下载，在同一部手机、同一网络下用 Safari 打开上面的地址，检查能否读到配置正文。旧文件可能没有保存可用的更新地址，线上发布新版不会自动改写手机里的旧文件。
 
 Use the fixed URL above in Shadowrocket's Configuration tab. The profile contains the routing order and references 22 remote lists. Refresh both the profile and the lists when updating. The home-screen node stays independent of the profile.
 
