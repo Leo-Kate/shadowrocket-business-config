@@ -440,6 +440,7 @@ $checks += Add-Check 'cn-fallback-priority' (
 
 $unsafeManagedRules = @(
     @{ File = 'AI.list'; Rule = 'DOMAIN,api.github.com' },
+    @{ File = 'Apple.list'; Rule = 'DOMAIN-KEYWORD,icloud' },
     @{ File = 'PayPal.list'; Rule = 'DOMAIN-KEYWORD,paypal' },
     @{ File = 'Prevent_DNS_Leaks.list'; Rule = 'DOMAIN-KEYWORD,leak' },
     @{ File = 'Proxy.list'; Rule = 'DOMAIN-KEYWORD,leak' },
@@ -462,6 +463,17 @@ foreach ($entry in $unsafeManagedRules) {
     }
 }
 $checks += Add-Check 'managed-rule-safety-filters' ($unsafeManagedHits.Count -eq 0) "hits=$($unsafeManagedHits.Count)"
+
+$requiredAppleRules = @(
+    'DOMAIN-SUFFIX,icloud.com',
+    'DOMAIN-SUFFIX,icloud.com.cn',
+    'DOMAIN-SUFFIX,icloud-content.com',
+    'DOMAIN,www-cdn.icloud.com.akadns.net'
+)
+$appleRules = @(Get-Content -LiteralPath (Join-Path $rulesDir 'Apple.list') -Encoding UTF8 |
+    ForEach-Object { $_.Trim() })
+$missingAppleRules = @($requiredAppleRules | Where-Object { $_ -notin $appleRules })
+$checks += Add-Check 'managed-icloud-coverage' ($missingAppleRules.Count -eq 0) "missing=$($missingAppleRules -join ', ')"
 
 $requiredAiRules = @(
     'DOMAIN-SUFFIX,anthropic.com',
@@ -693,6 +705,25 @@ $routeTests = [ordered]@{
     'mobile.ccb.com' = 'Domestic'
     'www.boc.cn' = 'Domestic'
     'www.bankcomm.com' = 'Domestic'
+    'www.alipay.hk' = 'Global'
+    'www.alipayhk.com' = 'Global'
+    'wechatpay.com.hk' = 'Global'
+    'wechatpay.com.my' = 'Global'
+    'www.icbc.com.sg' = 'Global'
+    'singapore.icbc.com.cn' = 'Global'
+    'hk.icbc.com.cn' = 'Global'
+    'japan.icbc.com.cn' = 'Global'
+    'malaysia.icbc.com.cn' = 'Global'
+    'canada.icbc.com.cn' = 'Global'
+    'www.icbcasia.com' = 'Global'
+    'www.icbc-us.com' = 'Global'
+    'www.bankcomm.com.hk' = 'Global'
+    'www.hk.bankcomm.com' = 'Global'
+    'www.au.bankcomm.com' = 'Global'
+    'www.de.bankcomm.com' = 'Global'
+    'www.jp.bankcomm.com' = 'Global'
+    'www.kr.bankcomm.com' = 'Global'
+    'www.uk.bankcomm.com' = 'Global'
     'www.psbc.com' = 'Domestic'
     'www.cgbchina.com.cn' = 'Domestic'
     'www.cbhb.com.cn' = 'Domestic'
@@ -727,6 +758,25 @@ $routeTests = [ordered]@{
     'www.jd.com' = 'Domestic'
     'www.xiaohongshu.com' = 'Domestic'
     'www.bilibili.com' = 'Domestic'
+    'www.bilibili.tv' = 'Global'
+    'apiintl.biliapi.net' = 'Global'
+    'www.biliintl.co' = 'Global'
+    'api.biliapi.net' = 'Domestic'
+    'upos-hz-mirrorakam.akamaized.net' = 'Domestic'
+    'other.upos-hz-mirrorakam.akamaized.net' = 'Global'
+    'console.huaweicloud.com' = 'Domestic'
+    'obs.cn-north-4.myhuaweicloud.com' = 'Domestic'
+    'ecs.cn-north-4.huaweicloudapis.com' = 'Domestic'
+    'www.alicloud.com' = 'Domestic'
+    'alicloudapi.com' = 'Domestic'
+    'cloud-storage-icloud.example.invalid' = 'Final'
+    'baidubcr.com' = 'Domestic'
+    'douban.fm' = 'Domestic'
+    'www.qingting.fm' = 'Domestic'
+    'www.lizhi.fm' = 'Domestic'
+    'www.ximalaya.fm' = 'Domestic'
+    'a-map.co' = 'Domestic'
+    'hupu.gg' = 'Domestic'
     'mobile.icbc.com.cn' = 'Domestic'
     'www.pinduoduo.com' = 'Domestic'
     'img.pddpic.com' = 'Domestic'
@@ -754,12 +804,18 @@ $routeTests = [ordered]@{
     'chat.qwen.ai' = 'Domestic'
     'open.bigmodel.cn' = 'Domestic'
     'www.apple.com' = 'Apple'
+    'www.icloud.com' = 'Apple'
+    'www.icloud.com.cn' = 'DIRECT'
+    'setup.icloud.com' = 'Apple'
+    'gateway.icloud-content.com' = 'Apple'
+    'www-cdn.icloud.com.akadns.net' = 'Apple'
     'www.outlook.com' = 'Microsoft'
     'mail.google.com' = 'Google'
     'www.google.cn' = 'Google'
     'www.youtube.com' = 'YouTube'
     'i.ytimg.com' = 'YouTube'
     'www.tiktok.com' = 'TikTok'
+    'open.tiktokapis.com' = 'TikTok'
     'accounts.tiktok.com' = 'TikTok'
     'webcast.tiktok.com' = 'TikTok'
     'v16.tiktokcdn.com' = 'TikTok'

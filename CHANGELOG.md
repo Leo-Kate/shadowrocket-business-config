@@ -1,3 +1,10 @@
+# v3.0.1 — 2026-12-15
+
+- Prioritize domestic cloud, audio, maps, sports and Bilibili CDN domains over broad proxy rules.
+- Keep Huawei Cloud and Alibaba Cloud API domains direct. Match iCloud by its service domains and remove the broad iCloud keyword when refreshing Apple rules.
+- Route overseas editions of Alipay, WeChat Pay and Bilibili, plus verified overseas ICBC and Bank of Communications sites, through the selected proxy.
+- Route the TikTok developer API through the TikTok policy.
+
 # v3.0.0 — 2026-12-15
 
 - Prioritize WeChat service domains, mainland banking, Alipay, WeChat Pay, UnionPay and Cloud QuickPass, and common domestic apps.

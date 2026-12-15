@@ -41,6 +41,7 @@ $ruleNames = @(
 # vendor. Product-specific domains remain in each managed list.
 $excludedRules = @{
     'AI.list' = @('DOMAIN,api.github.com')
+    'Apple.list' = @('DOMAIN-KEYWORD,icloud')
     'PayPal.list' = @('DOMAIN-KEYWORD,paypal')
     'Prevent_DNS_Leaks.list' = @('DOMAIN-KEYWORD,leak')
     'Proxy.list' = @('DOMAIN-KEYWORD,leak')
@@ -55,9 +56,14 @@ $excludedRules = @{
 }
 
 # Product-specific additions that are intentionally retained even when the
-# upstream snapshot changes. Shared login, analytics, payment, and CDN domains
-# are excluded here to avoid capturing unrelated applications in the AI group.
+# upstream snapshot changes.
 $requiredRules = @{
+    'Apple.list' = @(
+        'DOMAIN-SUFFIX,icloud.com',
+        'DOMAIN-SUFFIX,icloud.com.cn',
+        'DOMAIN-SUFFIX,icloud-content.com',
+        'DOMAIN,www-cdn.icloud.com.akadns.net'
+    )
     'AI.list' = @(
         'DOMAIN-SUFFIX,oaistatsig.com',
         'DOMAIN-SUFFIX,chatgpt.site',
@@ -196,7 +202,12 @@ try {
             $missingRules = @($requiredRules[$name] | Where-Object { $_ -notin $existingRules })
             if ($missingRules.Count -gt 0) {
                 $lines += ''
-                $lines += '# Locally maintained high-confidence overseas AI services'
+                $lines += if ($name -eq 'Apple.list') {
+                    '# Locally maintained iCloud domains'
+                }
+                else {
+                    '# Locally maintained high-confidence overseas AI services'
+                }
                 $lines += $missingRules
                 $modified = $true
             }

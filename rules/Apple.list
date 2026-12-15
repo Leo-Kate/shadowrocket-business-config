@@ -1,5 +1,5 @@
 # 规则名称: Apple
-# 规则统计: 67
+# Active rules after local curation: 70
 
 DOMAIN,apple.comscoreresearch.com
 DOMAIN-SUFFIX,aaplimg.com
@@ -29,7 +29,6 @@ DOMAIN-SUFFIX,itunes.com.edgekey.net
 DOMAIN-SUFFIX,me.com
 DOMAIN-SUFFIX,mzstatic.com
 DOMAIN-KEYWORD,apple.com.akadns.net
-DOMAIN-KEYWORD,icloud
 DOMAIN-KEYWORD,testflight
 IP-CIDR,139.178.128.0/18,no-resolve
 IP-CIDR,144.178.0.0/19,no-resolve
@@ -68,3 +67,9 @@ USER-AGENT,com.apple.tv*
 USER-AGENT,fmflocatord*
 USER-AGENT,geod*
 USER-AGENT,locationd*
+
+# Locally maintained iCloud domains
+DOMAIN-SUFFIX,icloud.com
+DOMAIN-SUFFIX,icloud.com.cn
+DOMAIN-SUFFIX,icloud-content.com
+DOMAIN,www-cdn.icloud.com.akadns.net
