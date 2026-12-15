@@ -45,11 +45,12 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
         continue
     }
 
+    # Also reject a second update address pasted into another section.
+    if ($trimmed -match '^update-url\s*=') { $updateUrlCount++ }
+
     if ($section -eq 'General' -and $trimmed.Contains('=')) {
         $pair = $trimmed.Split('=', 2)
-        $key = $pair[0].Trim().ToLowerInvariant()
-        if ($key -eq 'update-url') { $updateUrlCount++ }
-        $general[$key] = $pair[1].Trim()
+        $general[$pair[0].Trim().ToLowerInvariant()] = $pair[1].Trim()
         continue
     }
 
