@@ -16,7 +16,6 @@ $ruleNames = @(
     'AI.list',
     'Apple.list',
     'Bilibili.list',
-    'ChinaDomain.list',
     'ChinaIP.list',
     'Disney.list',
     'Facebook.list',
@@ -33,8 +32,28 @@ $ruleNames = @(
     'TikTok.list',
     'Twitter.list',
     'WeChat.list',
-    'YouTube.list'
+    'YouTube.list',
+    # Filter domestic overlaps against this run's curated TikTok snapshot.
+    'ChinaDomain.list'
 )
+
+# These international editions also appear in the upstream domestic snapshot.
+# Keep them on the proxy even when updating only the remote lists on older profiles.
+$internationalDomains = @(
+    'bilibili.tv', 'biliintl.co', 'biliintl.com', 'apiintl.biliapi.net',
+    'alipay.hk', 'alipayhk.com', 'alipaymo.com', 'wechatpay.com.hk', 'wechatpay.com.my',
+    'bochk.com', 'bochkonline.com', 'icbcasia.com', 'icbc-us.com', 'icbc-uk.com',
+    'icbc.com.sg', 'icbc.co.jp', 'icbc.co.kr', 'icbc.com.au', 'icbc.com.mo',
+    'icbc-at.com', 'icbc-cz.com', 'icbc.ae', 'icbc.be', 'icbc.co.id', 'icbc.co.nl',
+    'icbc.com.es', 'icbc.com.kh', 'icbc.com.kw', 'icbc.com.la', 'icbc.com.mm',
+    'icbc.com.mx', 'icbc.com.pe', 'icbc.com.pk', 'icbc.com.qa', 'icbc.com.vn',
+    'icbc.de', 'icbc.eu', 'icbc.lu', 'icbci.com.hk', 'ccbintl.com.hk',
+    'icbcmanila.com.cn', 'icbclondon.com', 'bankcomm.com.hk', 'bankcomm.com.mo',
+    'bankcomm.com.tw', 'bankcomm.com.au', 'itigerup.com', 'tigerbrokers.net',
+    'kwai.com', 'kwai.net', 'oversea-ks-cdn.com', 'aliexpress.com', 'aliexpress.ru',
+    'lazada.com', 'temu.com', 'shein.com'
+)
+$internationalRules = @($internationalDomains | ForEach-Object { "DOMAIN-SUFFIX,$_" })
 
 # These upstream rules are intentionally excluded because they are either too
 # broad for a business profile or overlap a domestic product from the same
@@ -42,7 +61,15 @@ $ruleNames = @(
 $excludedRules = @{
     'AI.list' = @('DOMAIN,api.github.com')
     'Apple.list' = @('DOMAIN-KEYWORD,icloud')
-    'PayPal.list' = @('DOMAIN-KEYWORD,paypal')
+    # The equivalent IDN already has an ASCII entry in the PayPal list.
+    'PayPal.list' = @('DOMAIN-KEYWORD,paypal', 'DOMAIN-SUFFIX,易付通.cn')
+    # The parent suffix would capture apiintl before the proxy list on older
+    # profiles. Keep mainland fallback in ChinaDomain, after Proxy.
+    'Bilibili.list' = @(
+        'DOMAIN,apiintl.biliapi.net', 'DOMAIN-SUFFIX,apiintl.biliapi.net',
+        'DOMAIN-SUFFIX,biliapi.net', 'DOMAIN-SUFFIX,bilibili.tv',
+        'DOMAIN-SUFFIX,biliintl.co', 'DOMAIN-SUFFIX,biliintl.com'
+    )
     'Prevent_DNS_Leaks.list' = @('DOMAIN-KEYWORD,leak')
     'Proxy.list' = @('DOMAIN-KEYWORD,leak')
     'TikTok.list' = @(
@@ -58,6 +85,32 @@ $excludedRules = @{
 # Product-specific additions that are intentionally retained even when the
 # upstream snapshot changes.
 $requiredRules = @{
+    # Preserve the reviewed mainland routes while the upstream prefixes fluctuate.
+    'ChinaIP.list' = @(
+        'IP-CIDR,123.66.0.0/16,no-resolve', 'IP-CIDR,221.174.0.0/17,no-resolve',
+        'IP-CIDR,223.26.0.0/24,no-resolve'
+    )
+    'Proxy.list' = $internationalRules
+    'Bilibili.list' = @('DOMAIN,api.biliapi.net')
+    'PayPal.list' = @('DOMAIN-SUFFIX,paypal-mktg.com', 'DOMAIN-SUFFIX,xn--bnq297cix3a.cn')
+    'TikTok.list' = @(
+        'DOMAIN,p16-tiktokcdn-com.akamaized.net', 'DOMAIN-SUFFIX,tiktokapis.com',
+        'DOMAIN-SUFFIX,byteintlapi.com', 'DOMAIN-SUFFIX,capcut.com',
+        'DOMAIN-SUFFIX,capcutapi.com', 'DOMAIN-SUFFIX,capcutapi.us',
+        'DOMAIN-SUFFIX,capcutcdn-us.com', 'DOMAIN-SUFFIX,capcutstatic.com'
+    )
+    'WeChat.list' = @(
+        'DOMAIN-SUFFIX,serviceweixin.com', 'DOMAIN-SUFFIX,wechatapp.com',
+        'DOMAIN-SUFFIX,wxpayui.com', 'DOMAIN-SUFFIX,wechatpay.cn',
+        'DOMAIN-SUFFIX,wechatpay.com', 'DOMAIN-SUFFIX,tenpay.com',
+        # Preserve the individual addresses common to the prior WeChat
+        # prefixes and ChinaDomain host routes. Never expand them to /24.
+        'IP-CIDR,101.32.104.4/32,no-resolve', 'IP-CIDR,101.32.104.41/32,no-resolve',
+        'IP-CIDR,101.32.104.56/32,no-resolve', 'IP-CIDR,101.32.118.25/32,no-resolve',
+        'IP-CIDR,101.32.133.16/32,no-resolve', 'IP-CIDR,101.32.133.209/32,no-resolve',
+        'IP-CIDR,101.32.133.53/32,no-resolve', 'IP-CIDR,129.226.107.244/32,no-resolve',
+        'IP-CIDR,129.226.3.47/32,no-resolve'
+    )
     'Apple.list' = @(
         'DOMAIN-SUFFIX,icloud.com',
         'DOMAIN-SUFFIX,icloud.com.cn',
@@ -170,6 +223,29 @@ try {
         $lines = Get-Content -LiteralPath $destination -Encoding UTF8
         $modified = $false
 
+        if ($name -eq 'ChinaDomain.list') {
+            # IP networks are maintained by ChinaIP and the per-service lists.
+            # Do not let shared cloud blocks, UA strings or CDN keywords force DIRECT.
+            $excludedHosts = @{}
+            $excludedSuffixes = @{}
+            foreach ($rule in ($internationalRules + @(Get-Content -LiteralPath (Join-Path $tempDir 'TikTok.list') -Encoding UTF8))) {
+                if ($rule -match '^DOMAIN-SUFFIX,(.+)$') { $excludedSuffixes[$Matches[1].Trim()] = $true }
+                if ($rule -match '^DOMAIN,(.+)$') { $excludedHosts[$Matches[1].Trim()] = $true }
+            }
+            $lines = @(foreach ($line in $lines) {
+                $rule = $line.Trim()
+                if (-not $rule -or $rule.StartsWith('#')) { $line; continue }
+                if ($rule -notmatch '^DOMAIN(-SUFFIX)?,([^,]+)$') { continue }
+                $domain = $Matches[2].Trim()
+                if ($excludedHosts.ContainsKey($domain)) { continue }
+                while (-not $excludedSuffixes.ContainsKey($domain) -and $domain.Contains('.')) {
+                    $domain = $domain.Substring($domain.IndexOf('.') + 1)
+                }
+                if (-not $excludedSuffixes.ContainsKey($domain)) { $rule }
+            })
+            $modified = $true
+        }
+
         if ($name -eq 'WeChat.list') {
             # App user agents also appear on unrelated sites inside the WeChat browser.
             # Match the service's domains and explicit CIDRs without hostname substrings.
@@ -188,6 +264,16 @@ try {
         }
 
         if ($name -eq 'ChinaIP.list') {
+            # Reviewed against APNIC and route announcements on 2026-12-15.
+            # Omit new foreign/unconfirmed ranges and replace the three fragmented
+            # or mixed prefixes with their reviewed counterparts in requiredRules.
+            $skipPrefixes = @(
+                '64.96.5.0/24', '87.82.58.0/24', '103.98.75.0/24', '107.148.6.0/24',
+                '108.165.28.0/22', '202.92.4.0/22', '203.162.166.0/23', '222.167.160.0/23',
+                '223.26.1.0/24', '223.26.0.0/23', '123.66.128.0/17', '221.174.16.0/21', '221.174.24.0/23'
+            )
+            $lines = @($lines | Where-Object { $_.Trim().Split(',')[1] -notin $skipPrefixes })
+            $modified = $true
             for ($index = 0; $index -lt $lines.Count; $index++) {
                 $trimmedRule = $lines[$index].Trim()
                 if ($trimmedRule -match '^IP-(CIDR6?|ASN),' -and $trimmedRule -notmatch ',no-resolve$') {
@@ -205,8 +291,11 @@ try {
                 $lines += if ($name -eq 'Apple.list') {
                     '# Locally maintained iCloud domains'
                 }
-                else {
+                elseif ($name -eq 'AI.list') {
                     '# Locally maintained high-confidence overseas AI services'
+                }
+                else {
+                    '# Locally maintained service rules'
                 }
                 $lines += $missingRules
                 $modified = $true
@@ -219,7 +308,7 @@ try {
 
         if ($modified) {
             $summaryLabel = if ($name -eq 'ChinaIP.list') {
-                'no-resolve hardening'
+                'prefix review and no-resolve hardening'
             }
             elseif ($name -eq 'WeChat.list' -or $requiredRules.ContainsKey($name)) {
                 'curation'

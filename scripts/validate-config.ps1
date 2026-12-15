@@ -163,7 +163,8 @@ $criticalDomains = @(
     'paypal.com', 'paypalobjects.com', 'paypal.cn', 'paypal.me', 'paypalcorp.com',
     'paypal-mktg.com', 'paypal.work', 'todesk.com', 'qq.com', 'wechat.com',
     'wechatos.net', 'servicewechat.com', 'weixin.com', 'weixinbridge.com',
-    'qpic.cn', 'qlogo.cn', 'tenpay.com'
+    'qpic.cn', 'qlogo.cn', 'tenpay.com', 'serviceweixin.com', 'wechatapp.com',
+    'wxpayui.com', 'wechatpay.cn', 'wechatpay.com'
 )
 $firstRemoteSet = ($rules | Where-Object { $_.Type -eq 'RULE-SET' } | Select-Object -First 1).Line
 foreach ($domain in $criticalDomains) {
@@ -409,6 +410,9 @@ $ruleSetErrors = @()
 foreach ($rule in @($rules | Where-Object { $_.Type -eq 'RULE-SET' })) {
     try {
         $fileName = [IO.Path]::GetFileName(([Uri]$rule.Value).AbsolutePath)
+        if ($rule.Value -cne "https://raw.githubusercontent.com/Leo-Kate/shadowrocket-business-config/main/rules/$fileName") {
+            $ruleSetErrors += "Line $($rule.Line): unexpected source for $fileName"
+        }
         $localPath = Join-Path $rulesDir $fileName
         if (-not (Test-Path -LiteralPath $localPath)) {
             $ruleSetErrors += "Line $($rule.Line): missing local mirror $fileName"
@@ -442,6 +446,12 @@ $unsafeManagedRules = @(
     @{ File = 'AI.list'; Rule = 'DOMAIN,api.github.com' },
     @{ File = 'Apple.list'; Rule = 'DOMAIN-KEYWORD,icloud' },
     @{ File = 'PayPal.list'; Rule = 'DOMAIN-KEYWORD,paypal' },
+    @{ File = 'Bilibili.list'; Rule = 'DOMAIN-SUFFIX,biliapi.net' },
+    @{ File = 'Bilibili.list'; Rule = 'DOMAIN,apiintl.biliapi.net' },
+    @{ File = 'Bilibili.list'; Rule = 'DOMAIN-SUFFIX,apiintl.biliapi.net' },
+    @{ File = 'Bilibili.list'; Rule = 'DOMAIN-SUFFIX,bilibili.tv' },
+    @{ File = 'Bilibili.list'; Rule = 'DOMAIN-SUFFIX,biliintl.co' },
+    @{ File = 'Bilibili.list'; Rule = 'DOMAIN-SUFFIX,biliintl.com' },
     @{ File = 'Prevent_DNS_Leaks.list'; Rule = 'DOMAIN-KEYWORD,leak' },
     @{ File = 'Proxy.list'; Rule = 'DOMAIN-KEYWORD,leak' },
     @{ File = 'TikTok.list'; Rule = 'DOMAIN,api.snapkit.com' },
@@ -561,12 +571,120 @@ $managedRuleDetail = if ($managedRuleErrors.Count) { $managedRuleErrors[0] } els
 $checks += Add-Check 'managed-rule-syntax' ($managedRuleErrors.Count -eq 0) "errors=$($managedRuleErrors.Count); first=$managedRuleDetail"
 
 $chinaDomainKeys = @{}
+$domesticScopeErrors = @()
 foreach ($line in Get-Content -LiteralPath (Join-Path $rulesDir 'ChinaDomain.list') -Encoding UTF8) {
+    if (-not $line.Trim() -or $line.Trim().StartsWith('#')) { continue }
+    if ($line.Trim() -notmatch '^DOMAIN(-SUFFIX)?,[^,\s]+$' -or $line -match ',[\d.]+$') {
+        $domesticScopeErrors += $line
+        continue
+    }
     $parts = @($line.Trim().Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() })
     if ($parts.Count -ge 2 -and $parts[0] -in @('domain', 'domain-suffix', 'domain-keyword')) {
         $chinaDomainKeys["$($parts[0])|$($parts[1])"] = $true
     }
 }
+$checks += Add-Check 'domestic-domain-only' (
+    $chinaDomainKeys.Count -gt 0 -and $domesticScopeErrors.Count -eq 0
+) "domains=$($chinaDomainKeys.Count); invalid=$($domesticScopeErrors.Count); first=$($domesticScopeErrors | Select-Object -First 1)"
+
+# Check both exact and child hosts. An earlier inline proxy rule can otherwise
+# conceal an unsafe entry in a remotely updated domestic list.
+$proxyEditionSuffixes = @('bilibili.tv', 'biliintl.co', 'biliintl.com', 'kwai.com', 'kwai.net',
+    'itigerup.com', 'tigerbrokers.net', 'alipay.hk', 'alipaymo.com', 'wechatpay.com.hk',
+    'wechatpay.com.my', 'aliexpress.com', 'temu.com', 'shein.com', 'lazada.com')
+$internationalSuffixes = @($proxyEditionSuffixes) + @('apiintl.biliapi.net')
+$internationalHosts = @()
+foreach ($line in Get-Content -LiteralPath (Join-Path $rulesDir 'TikTok.list') -Encoding UTF8) {
+    if ($line -match '^DOMAIN-SUFFIX,(.+)$') { $internationalSuffixes += $Matches[1] }
+    if ($line -match '^DOMAIN,(.+)$') { $internationalHosts += $Matches[1] }
+}
+$suffixPattern = '(^|\.)(' + (($internationalSuffixes | ForEach-Object { [regex]::Escape($_) }) -join '|') + ')$'
+$foreignDirectHits = @(foreach ($key in $chinaDomainKeys.Keys) {
+    $domain = $key.Split('|')[1]
+    if ($domain -match $suffixPattern -or $domain -in $internationalHosts -or $domain -match 'tiktok') { $domain }
+})
+$checks += Add-Check 'international-hosts-outside-china-list' (
+    $foreignDirectHits.Count -eq 0
+) "errors=$($foreignDirectHits.Count); first=$($foreignDirectHits | Select-Object -First 1)"
+
+# Detect overlaps even if an upstream change splits or merges a reviewed prefix.
+function Get-IPv4Range {
+    param([string]$Cidr)
+    $address, $prefix = $Cidr.Split('/')
+    [long]$value = 0
+    foreach ($octet in $address.Split('.')) { $value = 256 * $value + [int]$octet }
+    $size = 1L -shl (32 - [int]$prefix)
+    $start = $value - ($value % $size)
+    return @($start, ($start + $size - 1))
+}
+$excludedRanges = @('64.96.5.0/24', '87.82.58.0/24', '103.98.75.0/24', '107.148.6.0/24',
+    '108.165.28.0/22', '202.92.4.0/22', '203.162.166.0/23', '222.167.160.0/23', '223.26.1.0/24')
+$excludedBounds = @{}
+foreach ($cidr in $excludedRanges) { $excludedBounds[$cidr] = Get-IPv4Range $cidr }
+$ipConflicts = @()
+$chinaPrefixes = @{}
+foreach ($line in Get-Content -LiteralPath (Join-Path $rulesDir 'ChinaIP.list') -Encoding UTF8) {
+    if ($line -notmatch '^IP-CIDR,([^,]+),no-resolve$') { continue }
+    $cidr = $Matches[1]
+    $chinaPrefixes[$cidr] = $true
+    $lo, $hi = Get-IPv4Range $cidr
+    foreach ($other in $excludedRanges) {
+        $bounds = $excludedBounds[$other]
+        if ($lo -le $bounds[1] -and $hi -ge $bounds[0]) { $ipConflicts += "$cidr overlaps $other" }
+    }
+}
+foreach ($cidr in @('123.66.0.0/16', '221.174.0.0/17', '223.26.0.0/24')) {
+    if (-not $chinaPrefixes.ContainsKey($cidr)) { $ipConflicts += "missing $cidr" }
+}
+$checks += Add-Check 'china-ip-prefix-review' (
+    $ipConflicts.Count -eq 0
+) "errors=$($ipConflicts.Count); first=$($ipConflicts | Select-Object -First 1)"
+
+# Never widen a retained WeChat host into a shared cloud network. Confirm critical
+# rules survive in the lists themselves even when the active .conf also has them.
+$listPins = @{
+    'WeChat.list' = @(
+        'DOMAIN-SUFFIX,serviceweixin.com', 'DOMAIN-SUFFIX,wechatapp.com',
+        'DOMAIN-SUFFIX,wxpayui.com', 'DOMAIN-SUFFIX,wechatpay.cn',
+        'DOMAIN-SUFFIX,wechatpay.com', 'DOMAIN-SUFFIX,tenpay.com'
+    )
+    'PayPal.list' = @('DOMAIN-SUFFIX,paypal-mktg.com', 'DOMAIN-SUFFIX,xn--bnq297cix3a.cn')
+    'TikTok.list' = @(
+        'DOMAIN,p16-tiktokcdn-com.akamaized.net', 'DOMAIN-SUFFIX,tiktokapis.com',
+        'DOMAIN-SUFFIX,byteintlapi.com', 'DOMAIN-SUFFIX,capcut.com', 'DOMAIN-SUFFIX,capcutapi.com',
+        'DOMAIN-SUFFIX,capcutapi.us', 'DOMAIN-SUFFIX,capcutcdn-us.com', 'DOMAIN-SUFFIX,capcutstatic.com'
+    )
+    'Bilibili.list' = @('DOMAIN,api.biliapi.net')
+    'Proxy.list' = @('DOMAIN-SUFFIX,apiintl.biliapi.net') + @($proxyEditionSuffixes | ForEach-Object { "DOMAIN-SUFFIX,$_" })
+}
+$listPinErrors = @()
+$wechatAddresses = @('101.32.104.4', '101.32.104.41', '101.32.104.56', '101.32.118.25',
+    '101.32.133.16', '101.32.133.209', '101.32.133.53', '129.226.107.244', '129.226.3.47')
+$listPins['WeChat.list'] += @($wechatAddresses | ForEach-Object { "IP-CIDR,$_/32,no-resolve" })
+# A newly added adjacent range can bypass an overlap check against the pinned hosts.
+# Require review for every new IPv4 prefix, even if it covers none of those hosts.
+$reviewedWechatIPv4 = @(
+    'IP-CIDR,111.30.160.0/20,no-resolve', 'IP-CIDR,112.53.11.0/24,no-resolve',
+    'IP-CIDR,112.53.20.0/24,no-resolve'
+) + @($listPins['WeChat.list'] | Where-Object { $_ -match '^IP-CIDR,' })
+foreach ($file in $listPins.Keys) {
+    $contents = Get-Content -LiteralPath (Join-Path $rulesDir $file) -Encoding UTF8
+    foreach ($pin in $listPins[$file]) {
+        if ($pin -notin $contents) { $listPinErrors += "$file missing $pin" }
+    }
+    if ($file -eq 'WeChat.list') {
+        foreach ($line in $contents) {
+            $ruleText = $line.Trim()
+            if ($ruleText -match '^IP-CIDR,' -and $ruleText -notin $reviewedWechatIPv4) {
+                $listPinErrors += "$file unreviewed IPv4 rule $ruleText"
+            }
+        }
+    }
+}
+$checks += Add-Check 'remote-service-coverage' (
+    $listPinErrors.Count -eq 0
+) "errors=$($listPinErrors.Count); first=$($listPinErrors | Select-Object -First 1)"
+
 $proxyDomainKeys = @{}
 foreach ($line in Get-Content -LiteralPath (Join-Path $rulesDir 'Proxy.list') -Encoding UTF8) {
     $parts = @($line.Trim().Split(',') | ForEach-Object { $_.Trim().ToLowerInvariant() })
@@ -583,7 +701,6 @@ $expectedBroadOverlaps = @(
     'domain-suffix|dcocsp.cn',
     'domain-suffix|infoq.com',
     'domain-suffix|kuke.com',
-    'domain-suffix|kwai.com',
     'domain-suffix|nssurge.com',
     'domain-suffix|weather.com',
     'domain-suffix|wikidot.com'
@@ -689,24 +806,56 @@ $routeTests = [ordered]@{
     'weixin110.qq.com' = 'DIRECT'
     'api.mch.weixin.qq.com' = 'DIRECT'
     'wx.tenpay.com' = 'DIRECT'
+    'serviceweixin.com' = 'DIRECT'
+    'wechatapp.com' = 'DIRECT'
+    'pay.wechatpay.cn' = 'DIRECT'
+    'www.wechatpay.com' = 'DIRECT'
+    'wxpayui.com' = 'DIRECT'
+    'wechatpay.com.example.invalid' = 'Final'
     'file.wechatos.net' = 'DIRECT'
     'wechat.com.example.invalid' = 'Final'
     '101.226.129.example.invalid' = 'Final'
     'vweixinf.tc.qq.com' = 'DIRECT'
     'apd-pcdnwxlogin.teg.tencent-cloud.net' = 'DIRECT'
     'www.alipay.com' = 'Domestic'
+    'mobilegw.alipay.com' = 'Domestic'
+    'alipaydns.com' = 'Domestic'
+    'alipaylog.com' = 'Domestic'
+    'www.alipay.net' = 'Domestic'
+    'www.alipay.com.cn' = 'Domestic'
     'render.alipay.com' = 'Domestic'
     'gw.alipayobjects.com' = 'Domestic'
     'www.antgroup.com' = 'Domestic'
     'wallet.95516.net' = 'Domestic'
     'www.95516.com' = 'Domestic'
     'www.unionpay.com' = 'Domestic'
+    'www.unionpay.net' = 'Domestic'
+    'www.unionpaysecure.com' = 'Domestic'
+    'www.chinaunionpay.com' = 'Domestic'
+    'www.chinaunionpay.net' = 'Domestic'
+    'www.chinapay.com' = 'Domestic'
+    'www.bankofchina.com' = 'Domestic'
+    'www.cmbchina.com' = 'Domestic'
+    'www.citicbank.com' = 'Domestic'
+    'www.cebbank.com' = 'Domestic'
+    'www.cib.com.cn' = 'Domestic'
+    'www.pingan.com' = 'Domestic'
+    'www.hxb.com.cn' = 'Domestic'
+    'www.spdb.com.cn' = 'Domestic'
+    'www.cmbc.com.cn' = 'Domestic'
     'mobile.abchina.com' = 'Domestic'
     'mobile.ccb.com' = 'Domestic'
     'www.boc.cn' = 'Domestic'
     'www.bankcomm.com' = 'Domestic'
     'www.alipay.hk' = 'Global'
     'www.alipayhk.com' = 'Global'
+    'www.alipaymo.com' = 'Global'
+    'www.bochk.com' = 'Global'
+    'www.bochkonline.com' = 'Global'
+    'www.icbc.co.jp' = 'Global'
+    'www.icbc.com.au' = 'Global'
+    'www.icbc.com.vn' = 'Global'
+    'www.bankcomm.com.mo' = 'Global'
     'wechatpay.com.hk' = 'Global'
     'wechatpay.com.my' = 'Global'
     'www.icbc.com.sg' = 'Global'
@@ -744,8 +893,19 @@ $routeTests = [ordered]@{
     'aka.ms' = 'Microsoft'
     'alipay.com.example.invalid' = 'Final'
     'www.paypal.com' = 'DIRECT'
+    'www.paypal-mktg.com' = 'DIRECT'
+    'xn--bnq297cix3a.cn' = 'DIRECT'
     'api.braintreegateway.com' = 'DIRECT'
     'www.douyin.com' = 'Domestic'
+    'www.douyinec.com' = 'Domestic'
+    'douyinact.com' = 'Domestic'
+    'douyinact.net' = 'Domestic'
+    'v.douyin.com' = 'Domestic'
+    'aweme.snssdk.com' = 'Domestic'
+    'www.jianying.com' = 'Domestic'
+    'www.jianyingmicro.com' = 'Domestic'
+    'www.editorjianying.com' = 'Domestic'
+    'www.editorjianyingk.com' = 'Domestic'
     'live.douyin.com' = 'Domestic'
     'sso.douyin.com' = 'Domestic'
     'douyinliving.com' = 'Domestic'
@@ -760,7 +920,10 @@ $routeTests = [ordered]@{
     'www.bilibili.com' = 'Domestic'
     'www.bilibili.tv' = 'Global'
     'apiintl.biliapi.net' = 'Global'
+    'cdn.apiintl.biliapi.net' = 'Global'
     'www.biliintl.co' = 'Global'
+    'www.biliintl.com' = 'Global'
+    'i0.biliimg.com' = 'Domestic'
     'api.biliapi.net' = 'Domestic'
     'upos-hz-mirrorakam.akamaized.net' = 'Domestic'
     'other.upos-hz-mirrorakam.akamaized.net' = 'Global'
@@ -825,6 +988,14 @@ $routeTests = [ordered]@{
     'p9-tt.byteimg.com' = 'TikTok'
     'unlisted-customer.akamaized.net' = 'Global'
     'www.capcut.com' = 'TikTok'
+    'www.capcutapi.com' = 'TikTok'
+    'api.capcutapi.us' = 'TikTok'
+    'lf16.capcutcdn-us.com' = 'TikTok'
+    'lf16.capcutstatic.com' = 'TikTok'
+    'api.byteintlapi.com' = 'TikTok'
+    'capcutcdn-us.com.example.invalid' = 'Final'
+    'www.tiktok.com.example.invalid' = 'Final'
+    'www.tiktokshop.com' = 'TikTok'
     'www.instagram.com' = 'Social'
     'scontent.cdninstagram.com' = 'Social'
     'www.facebook.com' = 'Social'
@@ -904,6 +1075,10 @@ $routeTests = [ordered]@{
     'www.ipv6-test.com' = 'Global'
     'www.weather.com' = 'Global'
     'www.kwai.com' = 'Global'
+    'www.kwai.net' = 'Global'
+    'oversea-ks-cdn.com' = 'Global'
+    'www.itigerup.com' = 'Global'
+    'www.tigerbrokers.net' = 'Global'
     'www.aliexpress.com' = 'Global'
     'www.lazada.com' = 'Global'
     'www.temu.com' = 'Global'

@@ -1,5 +1,5 @@
 # 规则名称: TikTok
-# Active rules after local safety filters: 77
+# Active rules after local curation: 84
 
 DOMAIN,courses.snapsolve.com
 DOMAIN,lf16-campaign.ttlstatic.com
@@ -78,3 +78,12 @@ DOMAIN-KEYWORD,ttcdn-tos.
 DOMAIN-KEYWORD,ttlivecdn.com.
 IP-ASN,11983,no-resolve
 IP-ASN,138699,no-resolve
+
+# Locally maintained service rules
+DOMAIN,p16-tiktokcdn-com.akamaized.net
+DOMAIN-SUFFIX,tiktokapis.com
+DOMAIN-SUFFIX,byteintlapi.com
+DOMAIN-SUFFIX,capcutapi.com
+DOMAIN-SUFFIX,capcutapi.us
+DOMAIN-SUFFIX,capcutcdn-us.com
+DOMAIN-SUFFIX,capcutstatic.com

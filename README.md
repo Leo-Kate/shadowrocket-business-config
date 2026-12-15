@@ -2,13 +2,15 @@
 
 Long-running routing configuration for iPhone Shadowrocket.
 
-## Subscription URL
+## Shadowrocket configuration URL
 
 ```text
 https://raw.githubusercontent.com/Leo-Kate/shadowrocket-business-config/main/Shadowrocket_Business_Stable.conf
 ```
 
-Add a configuration from URL in Shadowrocket and paste the address above. Updates to `main` keep the same subscription URL.
+在小火箭「配置」页更新并启用 `Shadowrocket_Business_Stable.conf`。第一次使用时从上面的固定地址添加配置。已有这个地址就直接更新原配置。确认首行显示 `v3.0.2`，并刷新配置引用的远程规则集。全局路由选「配置」，首页选好原节点，重连一次。节点照旧独立维护，无需转换或逐条导入 22 个规则集。
+
+Use the fixed URL above in Shadowrocket's Configuration tab. The profile contains the routing order and references 22 remote lists. Refresh both the profile and the lists when updating. The home-screen node stays independent of the profile.
 
 ## Policy Groups
 
@@ -74,23 +76,40 @@ Core WeChat domains cover login, message transport, media, file transfer, mini p
 
 The local `rules/` snapshots are sourced from the MIT-licensed [Repcz/Tool](https://github.com/Repcz/Tool) Shadowrocket rules. See `THIRD_PARTY_NOTICES.md`.
 
+### What to check on the phone
+
+| 在 Wi-Fi 和蜂窝网络下分别检查 | 新连接应显示的策略 |
+| --- | --- |
+| 微信消息、图片、小程序、微信支付页面 | `DIRECT` 或 `Domestic → DIRECT` |
+| 支付宝、云闪付、国内银行首页、抖音直播、剪映 | `Domestic → DIRECT` 或 `DIRECT` |
+| TikTok、CapCut 国际版 | `TikTok → PROXY` |
+| Instagram、WhatsApp、Facebook、Telegram、YouTube | 对应分组 → `PROXY` |
+
+检查首页和连接记录就可以，无需付款。直连使用手机当前网络的出口。规则按每条连接的域名或 IP 匹配，App 内打开的第三方网站会单独判断。中行同一主机 `www.bankofchina.com` 上的国内外页面共用直连策略。支付宝和银联共享的支付服务保留直连。海外独立域名按各自规则处理。
+
 ## Maintenance
 
-GitHub checks upstream managed rules every Monday at 11:23 Asia/Shanghai. A change must pass the complete validator before the automation updates the single `automation/managed-rules` review pull request. The workflow never pushes an upstream refresh directly to `main`, so the fixed subscription URL changes only after review.
+GitHub checks upstream managed rules every Monday at 11:23 Asia/Shanghai. A change must pass the complete validator before the automation updates the `automation/managed-rules` review branch. The fixed configuration URL follows `main` after review.
+
+The refresh limits ChinaDomain to host and suffix rules and removes known international services. ChinaIP and service-specific lists own the IP rules. Check newly added and removed ranges against regional allocations and routing announcements before merging. The validator rejects overlap with the reviewed exclusions even when the upstream prefix length changes. Review the pinned prefixes periodically.
+
+WeChat IPv4 routes are limited to the reviewed networks and nine individual hosts. New ranges and changes to existing prefixes require review before publication.
 
 The refresh also runs when its workflow or maintenance scripts change. Review publication has its own regression checks. If repository policy prevents `GITHUB_TOKEN` from creating a new pull request, validated changes stay on the review branch and the run reports an explicit warning with a manual compare link. Existing pull requests continue to be updated. Download, validation, branch publication, and other GitHub API failures still fail the run. This does not enable automatic approval or merging, or change notification preferences.
 
 Refresh managed rule snapshots from their upstream source:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\update-rules.ps1
+pwsh -NoProfile -File .\scripts\update-rules.ps1
+pwsh -NoProfile -File .\scripts\validate-config.ps1
+pwsh -NoProfile -File .\scripts\test-update-review-pr.ps1
 ```
 
 Review the diff and run routing validation before committing. The `v1.0.0` Git tag is the original rollback point.
 
 This profile controls traffic while Shadowrocket is active in Configuration mode. It is not an OS-level always-on VPN or a kill switch when the VPN is stopped. Actual public IP, DNS, and IPv6 behavior must be verified on each device and network; DNS resolver IPs do not have to equal the proxy exit IP. Domestic and explicit DIRECT services intentionally use the local network.
 
-GitHub Actions runs the same configuration validator on every push and pull request, so future rule changes cannot reach `main` with broken policy references, routing order, or representative service regressions.
+GitHub Actions runs the same configuration validator on pushes and pull requests. It checks policy references, routing order, remote-list content and representative service domains. The tests simulate rule matching and cannot confirm an iPhone's network exit.
 
 ## Node Safety
 

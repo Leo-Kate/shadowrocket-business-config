@@ -1,3 +1,11 @@
+# v3.0.2 — 2026-12-15
+
+- Refresh 10 of the 22 managed lists at their existing URLs. Keep home-screen nodes independent of routing updates.
+- Prioritize WeChat Pay, Alipay, UnionPay, mainland banking, Douyin shopping, Jianying and Bilibili images. Retain nine individual WeChat IPv4 routes.
+- Separate TikTok and CapCut API, static and CDN domains from the mainland lists. Cover overseas editions of Bilibili, payments, banking and retail in the proxy list.
+- Limit ChinaDomain to domains and suffixes. Preserve reviewed mainland prefixes in ChinaIP and exclude nine unconfirmed or overseas additions from that list.
+- Check remote file origins, service coverage, IPv4 overlaps and international routing during weekly refreshes.
+
 # v3.0.1 — 2026-12-15
 
 - Prioritize domestic cloud, audio, maps, sports and Bilibili CDN domains over broad proxy rules.
