@@ -20,3 +20,6 @@ jobs:
       - name: Validate configuration and managed rules
         shell: pwsh
         run: ./scripts/validate-config.ps1
+      - name: Check CDN profile against the validated source
+        shell: pwsh
+        run: ./scripts/sync-cdn-profile.ps1 -Check

@@ -1,5 +1,6 @@
 # v3.0.5 — 2026-12-28
 
+- Add an optional `Leo-CDN.conf` for devices that have trouble downloading from GitHub Raw. The alternative uses jsDelivr for its own updates and all 22 managed lists. The original profile and routing are unchanged.
 - Keep nine individual WeChat IPv4 addresses direct and two additional TikTok domains on the selected proxy when remote lists are missing.
 - Prioritize the mainland Bank of China portal and selected mainland shopping and payment sites. Separate overseas banking and insurance hosts from mainland rules.
 - Limit the Google China redirects to the intended hostnames. Keep the existing iCloud media, Douyin, Meta, YouTube and DNS policies.

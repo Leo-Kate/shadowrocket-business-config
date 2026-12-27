@@ -14,7 +14,17 @@ https://raw.githubusercontent.com/Leo-Kate/shadowrocket-business-config/main/Sha
 
 如果从「＋」也无法下载，在同一部手机、同一网络下用 Safari 打开上面的地址，检查能否读到配置正文。旧文件可能没有保存可用的更新地址，线上发布新版不会自动改写手机里的旧文件。
 
-Use the fixed URL above in Shadowrocket's Configuration tab. The profile contains the routing order and references 22 remote lists. Refresh both the profile and the lists when updating. The home-screen node stays independent of the profile.
+### 原文件经常更新失败时
+
+在「配置」页点「＋」，把下面的地址作为新配置添加一次。先保留原文件，选择使用 `Leo-CDN.conf`，刷新它引用的规则集，重连后在这个新文件旁点「更新」复测。首页节点保持不变。原文件仍使用原地址，两个文件不会自动切换。
+
+```text
+https://cdn.jsdelivr.net/gh/Leo-Kate/shadowrocket-business-config@main/Leo-CDN.conf
+```
+
+备用配置和 22 份规则集均由 jsDelivr 分发，规则顺序、节点策略与 DNS 设置和原版相同。缓存可能使新发布的内容晚一些生效。需要立即取得新版或备用地址无法访问时，可以切回原文件。两条地址仅用于公开配置，请勿把私有节点或订阅信息拼到地址中。
+
+Use the original file for GitHub Raw updates or add `Leo-CDN.conf` once for jsDelivr updates. Each profile updates from its own URL. Refresh the active profile and its 22 lists together. The home-screen node stays independent of the profile.
 
 ## Policy Groups
 
@@ -113,10 +123,12 @@ Refresh managed rule snapshots from their upstream source:
 ```powershell
 pwsh -NoProfile -File .\scripts\update-rules.ps1
 pwsh -NoProfile -File .\scripts\validate-config.ps1
+pwsh -NoProfile -File .\scripts\sync-cdn-profile.ps1
+pwsh -NoProfile -File .\scripts\sync-cdn-profile.ps1 -Check
 pwsh -NoProfile -File .\scripts\test-update-review-pr.ps1
 ```
 
-Review the diff and run routing validation before committing. The `v1.0.0` Git tag is the original rollback point.
+Edit only the source profile, regenerate `Leo-CDN.conf`, and include both in the same commit. CI compares the alternate profile byte for byte after substituting the 23 download addresses. A rules-only refresh uses the same list files. Review the diff and run routing validation before committing. The `v1.0.0` Git tag is the original rollback point.
 
 This profile controls traffic while Shadowrocket is active in Configuration mode. It is not an OS-level always-on VPN or a kill switch when the VPN is stopped. Actual public IP, DNS, and IPv6 behavior must be verified on each device and network; DNS resolver IPs do not have to equal the proxy exit IP. Domestic and explicit DIRECT services intentionally use the local network.
 
