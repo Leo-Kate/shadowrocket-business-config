@@ -4,6 +4,7 @@
 - Pin additional Meta media hosts, YouTube links and TikTok shared hosts in the profile. Add mainland Douyin media and live delivery domains after TikTok matching.
 - Give DNS ports priority, cover listed encrypted resolver subdomains and DNSPod IPs, and use a second provider for encrypted fallback on the direct path.
 - Test critical phone routes with and without remote lists. Keep the same profile URL, 22 list URLs and home-screen nodes.
+- Keep seven additional TikTok suffixes and overseas HoYoverse domains out of the mainland list. Retry transient upstream download failures before validation.
 
 # v3.0.3 — 2026-12-15
 

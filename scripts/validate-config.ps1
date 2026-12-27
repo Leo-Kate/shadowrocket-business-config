@@ -605,7 +605,10 @@ $checks += Add-Check 'domestic-domain-only' (
 # conceal an unsafe entry in a remotely updated domestic list.
 $proxyEditionSuffixes = @('bilibili.tv', 'biliintl.co', 'biliintl.com', 'kwai.com', 'kwai.net',
     'itigerup.com', 'tigerbrokers.net', 'alipay.hk', 'alipaymo.com', 'wechatpay.com.hk',
-    'wechatpay.com.my', 'aliexpress.com', 'temu.com', 'shein.com', 'lazada.com')
+    'wechatpay.com.my', 'aliexpress.com', 'temu.com', 'shein.com',
+    'genshinimpact.com', 'honkaiimpact3.com', 'honkaistarrail.com', 'hoyo.link',
+    'hoyolab.com', 'hoyoverse.com', 'n0vadesktop.com', 'starrails.com',
+    'zenlesszonezero.com', 'lazada.com')
 $internationalSuffixes = @($proxyEditionSuffixes) + @('apiintl.biliapi.net')
 $internationalHosts = @()
 foreach ($line in Get-Content -LiteralPath (Join-Path $rulesDir 'TikTok.list') -Encoding UTF8) {
@@ -666,7 +669,11 @@ $listPins = @{
     'TikTok.list' = @(
         'DOMAIN,p16-tiktokcdn-com.akamaized.net', 'DOMAIN-SUFFIX,tiktokapis.com',
         'DOMAIN-SUFFIX,byteintlapi.com', 'DOMAIN-SUFFIX,capcut.com', 'DOMAIN-SUFFIX,capcutapi.com',
-        'DOMAIN-SUFFIX,capcutapi.us', 'DOMAIN-SUFFIX,capcutcdn-us.com', 'DOMAIN-SUFFIX,capcutstatic.com'
+        'DOMAIN-SUFFIX,capcutapi.us', 'DOMAIN-SUFFIX,capcutcdn-us.com', 'DOMAIN-SUFFIX,capcutstatic.com',
+        'DOMAIN-SUFFIX,tiktok-minis.com', 'DOMAIN-SUFFIX,tiktok-row.net',
+        'DOMAIN-SUFFIX,tiktokeu-cdn.com', 'DOMAIN-SUFFIX,tiktokminis.us',
+        'DOMAIN-SUFFIX,tiktokrow-cdn.com', 'DOMAIN-SUFFIX,tiktokvapp.com',
+        'DOMAIN-SUFFIX,tiktokw.eu'
     )
     'Bilibili.list' = @('DOMAIN,api.biliapi.net')
     'Proxy.list' = @('DOMAIN-SUFFIX,apiintl.biliapi.net') + @($proxyEditionSuffixes | ForEach-Object { "DOMAIN-SUFFIX,$_" })
@@ -1082,6 +1089,13 @@ $routeTests = $phoneRoutes + [ordered]@{
     'www.youtube.com' = 'YouTube'
     'www.tiktok.com' = 'TikTok'
     'open.tiktokapis.com' = 'TikTok'
+    'cdn.tiktok-minis.com' = 'TikTok'
+    'cdn.tiktok-row.net' = 'TikTok'
+    'cdn.tiktokeu-cdn.com' = 'TikTok'
+    'cdn.tiktokminis.us' = 'TikTok'
+    'cdn.tiktokrow-cdn.com' = 'TikTok'
+    'cdn.tiktokvapp.com' = 'TikTok'
+    'cdn.tiktokw.eu' = 'TikTok'
     'accounts.tiktok.com' = 'TikTok'
     'tlivecdn.com' = 'TikTok'
     'p16-tiktokcdn-com.akamaized.net' = 'TikTok'
@@ -1180,6 +1194,11 @@ $routeTests = $phoneRoutes + [ordered]@{
     'www.lazada.com' = 'Global'
     'www.temu.com' = 'Global'
     'www.shein.com' = 'Global'
+    'log-upload-os.hoyoverse.com' = 'Global'
+    'www.starrails.com' = 'Global'
+    'www.zenlesszonezero.com' = 'Global'
+    'www.mihoyo.com' = 'Domestic'
+    'www.yuanshen.com' = 'Domestic'
     'www.github.com' = 'Global'
     'api.github.com' = 'Global'
     'www.microsoft.com' = 'Microsoft'

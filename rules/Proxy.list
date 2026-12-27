@@ -1,5 +1,5 @@
 # 规则名称: Proxy
-# Active rules after local curation: 17507
+# Active rules after local curation: 17509
 
 DOMAIN,api.avax.network
 DOMAIN,api.sprig.com
@@ -17510,3 +17510,5 @@ DOMAIN-SUFFIX,aliexpress.ru
 DOMAIN-SUFFIX,lazada.com
 DOMAIN-SUFFIX,temu.com
 DOMAIN-SUFFIX,shein.com
+DOMAIN-SUFFIX,starrails.com
+DOMAIN-SUFFIX,zenlesszonezero.com

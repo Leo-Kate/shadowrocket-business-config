@@ -1,5 +1,5 @@
 # 规则名称: TikTok
-# Active rules after local curation: 84
+# Active rules after local curation: 91
 
 DOMAIN,courses.snapsolve.com
 DOMAIN,lf16-campaign.ttlstatic.com
@@ -87,3 +87,10 @@ DOMAIN-SUFFIX,capcutapi.com
 DOMAIN-SUFFIX,capcutapi.us
 DOMAIN-SUFFIX,capcutcdn-us.com
 DOMAIN-SUFFIX,capcutstatic.com
+DOMAIN-SUFFIX,tiktok-minis.com
+DOMAIN-SUFFIX,tiktok-row.net
+DOMAIN-SUFFIX,tiktokeu-cdn.com
+DOMAIN-SUFFIX,tiktokminis.us
+DOMAIN-SUFFIX,tiktokrow-cdn.com
+DOMAIN-SUFFIX,tiktokvapp.com
+DOMAIN-SUFFIX,tiktokw.eu

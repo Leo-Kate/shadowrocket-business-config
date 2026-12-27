@@ -51,7 +51,10 @@ $internationalDomains = @(
     'icbcmanila.com.cn', 'icbclondon.com', 'bankcomm.com.hk', 'bankcomm.com.mo',
     'bankcomm.com.tw', 'bankcomm.com.au', 'itigerup.com', 'tigerbrokers.net',
     'kwai.com', 'kwai.net', 'oversea-ks-cdn.com', 'aliexpress.com', 'aliexpress.ru',
-    'lazada.com', 'temu.com', 'shein.com'
+    'lazada.com', 'temu.com', 'shein.com',
+    'genshinimpact.com', 'honkaiimpact3.com', 'honkaistarrail.com', 'hoyo.link',
+    'hoyolab.com', 'hoyoverse.com', 'n0vadesktop.com', 'starrails.com',
+    'zenlesszonezero.com'
 )
 $internationalRules = @($internationalDomains | ForEach-Object { "DOMAIN-SUFFIX,$_" })
 
@@ -97,7 +100,11 @@ $requiredRules = @{
         'DOMAIN,p16-tiktokcdn-com.akamaized.net', 'DOMAIN-SUFFIX,tiktokapis.com',
         'DOMAIN-SUFFIX,byteintlapi.com', 'DOMAIN-SUFFIX,capcut.com',
         'DOMAIN-SUFFIX,capcutapi.com', 'DOMAIN-SUFFIX,capcutapi.us',
-        'DOMAIN-SUFFIX,capcutcdn-us.com', 'DOMAIN-SUFFIX,capcutstatic.com'
+        'DOMAIN-SUFFIX,capcutcdn-us.com', 'DOMAIN-SUFFIX,capcutstatic.com',
+        'DOMAIN-SUFFIX,tiktok-minis.com', 'DOMAIN-SUFFIX,tiktok-row.net',
+        'DOMAIN-SUFFIX,tiktokeu-cdn.com', 'DOMAIN-SUFFIX,tiktokminis.us',
+        'DOMAIN-SUFFIX,tiktokrow-cdn.com', 'DOMAIN-SUFFIX,tiktokvapp.com',
+        'DOMAIN-SUFFIX,tiktokw.eu'
     )
     'WeChat.list' = @(
         'DOMAIN-SUFFIX,serviceweixin.com', 'DOMAIN-SUFFIX,wechatapp.com',
@@ -219,7 +226,16 @@ try {
         $url = "https://raw.githubusercontent.com/Repcz/Tool/X/Shadowrocket/Rules/$name"
         $destination = Join-Path $tempDir $name
 
-        Invoke-WebRequest -Uri $url -UseBasicParsing -OutFile $destination
+        try {
+            Invoke-WebRequest -Uri $url -UseBasicParsing -OutFile $destination -MaximumRetryCount 2 -RetryIntervalSec 3
+        }
+        catch {
+            if ([int]$_.Exception.Response.StatusCode -notin 500, 502, 503, 504) { throw }
+            # Keep the same public source and branch if the raw CDN is unavailable.
+            Write-Warning "Raw download failed for $name. Retrying via GitHub Contents."
+            $apiUrl = "https://api.github.com/repos/Repcz/Tool/contents/Shadowrocket/Rules/${name}?ref=X"
+            Invoke-WebRequest -Uri $apiUrl -OutFile $destination -Headers @{ Accept = 'application/vnd.github.raw+json' } -MaximumRetryCount 2 -RetryIntervalSec 3
+        }
         $lines = Get-Content -LiteralPath $destination -Encoding UTF8
         $modified = $false
 
