@@ -9,7 +9,7 @@ https://raw.githubusercontent.com/Leo-Kate/shadowrocket-business-config/main/Sha
 ```
 
 1. 已有配置能正常更新时，直接在「配置」页更新。首次添加或旧配置提示「错误的 URL」时，保留旧配置，点「＋」粘贴上面的完整地址，下载一份新配置。如提示重名，先备份或重命名旧文件。
-2. 查看新文件首行是否为 `v3.0.3`，确认 `[General]` 下的 `update-url` 指向上面的地址。选「使用配置」，再点新文件旁的「更新」测试。
+2. 查看新文件首行是否为 `v3.0.4`，确认 `[General]` 下的 `update-url` 指向上面的地址。选「使用配置」。
 3. 全局路由选「配置」，首页保留原节点，重连一次。需要时刷新配置引用的远程规则集，无需逐条添加这 22 份规则。
 
 如果从「＋」也无法下载，在同一部手机、同一网络下用 Safari 打开上面的地址，检查能否读到配置正文。旧文件可能没有保存可用的更新地址，线上发布新版不会自动改写手机里的旧文件。
@@ -22,7 +22,7 @@ Use the fixed URL above in Shadowrocket's Configuration tab. The profile contain
 | --- | --- | --- |
 | `Domestic` | `DIRECT` | Mainland China services and `GEOIP,CN` |
 | `PayPal` | `DIRECT` | Mandatory DIRECT for PayPal; rules use literal DIRECT |
-| `Apple` | `PROXY` | Apple and iCloud services |
+| `Apple` | `PROXY` | Apple services, including Private Relay, subject to the iCloud and China exceptions below |
 | `Microsoft` | `PROXY` | Microsoft, Office, Outlook, and Windows services |
 | `Google` | `PROXY` | Google and Gmail |
 | `AI` | `PROXY` | OpenAI, Claude, Gemini, Copilot, and other overseas AI services |
@@ -47,7 +47,7 @@ Use the fixed URL above in Shadowrocket's Configuration tab. The profile contain
 
 ## DNS And IPv6
 
-- DIRECT domains use AliDNS IP-literal DoH so mainland services receive a nearby CDN answer without using an ISP resolver.
+- DIRECT domains use AliDNS DoH with DNSPod as an independent encrypted fallback. Both use IP addresses to avoid an initial hostname lookup.
 - Proxy domains are resolved remotely by the selected proxy server rather than by the DIRECT-domain DoH path.
 - `proxy-dns-server` uses Google and Cloudflare IP-literal DoH to resolve node hostnames without system DNS or a bootstrap lookup.
 - `dns-fallback-system = false`, `dns-direct-system = false`, and encrypted fallback resolvers prevent system DNS fallback.
@@ -57,17 +57,17 @@ Use the fixed URL above in Shadowrocket's Configuration tab. The profile contain
 - `ipv6 = false` and `prefer-ipv6 = false` prevent application IPv6 bypass.
 - China IP and `GEOIP,CN` rules use `no-resolve`, so an unknown overseas hostname is not locally resolved merely to test whether its answer is in China.
 
-Application-owned DoH is HTTPS traffic and cannot be generically rewritten without TLS interception. Known providers are pinned to `DNS`; unknown providers fall through the overseas rules and `Final`, both of which default to `PROXY`. The profile's own DIRECT-domain DoH transport is handled by Shadowrocket's resolver, while literal resolver traffic from applications remains covered by routing rules. Azure-backed OpenAI and Copilot endpoints are explicitly placed before the broad Microsoft set.
+Application-owned DoH uses HTTPS. The profile routes listed resolver hosts, their subdomains and listed resolver IPs through `DNS`. Other HTTPS endpoints follow ordinary destination rules, including domestic matches. The profile's own resolver handles DIRECT-domain queries. Check the actual DNS path on each device and network.
 
 ## Routing Layers
 
 Rules are evaluated in this order:
 
-1. Mandatory PayPal, ToDesk, Tencent/game, and private-network exceptions; `mdkj.lol` stays proxied
+1. DNS ports, mandatory direct destinations, the subscription service and listed DNS endpoints
 2. Critical domestic services
 3. Overseas AI rules before broad Google and Microsoft rules
 4. Other critical overseas service rules
-5. Service-specific managed rule sets
+5. iCloud media exceptions, Apple addresses, social media and TikTok host rules, then the service-specific lists and shared ByteDance fallback
 6. Curated international overrides for legacy DIRECT entries
 7. Preserved legacy rules
 8. Broad overseas and mainland China rule sets
@@ -82,12 +82,19 @@ The local `rules/` snapshots are sourced from the MIT-licensed [Repcz/Tool](http
 
 ### What to check on the phone
 
+共享相册取视频和社媒上传分两步进行。配置将共享相册分区主机、照片与内容域名、iCloud 设置和网关、CloudKit、LivePhotosKit 及[中国大陆 iCloud 服务](https://support.apple.com/zh-cn/101555)的 `apzones.com` 设为直连。其他应用使用这些相同主机时也会直连。`www.icloud.com`、`mail.icloud.com`、隐私中继和 Apple IP 段沿用代理，原有中国区例外保留。共享相册编号主机的通配规则需要支持 `DOMAIN-WILDCARD` 的小火箭版本（[2.2.65 起](https://t.me/ShadowrocketNews/960)）。
+
+先在一台手机上保持小火箭开启，在「照片」里播放一段未缓存的共享相册视频，拖到后半段。再在 Instagram 里选另一段未缓存的视频，确认能预览，无需公开发布。播放已缓存的视频无法检验云端取回。抖音需在锁屏唤醒、后台切回和 Wi-Fi 切换后复测。若失败，只记录时间、域名、策略和错误类型，隐藏完整链接、账号、节点与相册内容。
+
 | 在 Wi-Fi 和蜂窝网络下分别检查 | 新连接应显示的策略 |
 | --- | --- |
 | 微信消息、图片、小程序、微信支付页面 | `DIRECT` 或 `Domestic → DIRECT` |
+| 共享相册的 `p*-sharedstreams.icloud.com` 和 `*.icloud-content.com` | `DIRECT` |
+| Instagram 或 Facebook 的上传及媒体连接 | `Social → PROXY` |
+| YouTube 的上传、视频和 API | `YouTube → PROXY` 或 `Google → PROXY` |
 | 支付宝、云闪付、国内银行首页、抖音直播、剪映 | `Domestic → DIRECT` 或 `DIRECT` |
 | TikTok、CapCut 国际版 | `TikTok → PROXY` |
-| Instagram、WhatsApp、Facebook、Telegram、YouTube | 对应分组 → `PROXY` |
+| WhatsApp、Telegram | 对应分组 → `PROXY` |
 
 检查首页和连接记录就可以，无需付款。直连使用手机当前网络的出口。规则按每条连接的域名或 IP 匹配，App 内打开的第三方网站会单独判断。中行同一主机 `www.bankofchina.com` 上的国内外页面共用直连策略。支付宝和银联共享的支付服务保留直连。海外独立域名按各自规则处理。
 

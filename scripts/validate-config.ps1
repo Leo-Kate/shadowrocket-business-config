@@ -106,7 +106,7 @@ $checks += Add-Check 'dns-main' (
     $general['dns-server'] -eq 'https://223.5.5.5/dns-query'
 ) $general['dns-server']
 $checks += Add-Check 'dns-fallback' (
-    $general['fallback-dns-server'] -eq 'https://223.6.6.6/dns-query'
+    $general['fallback-dns-server'] -eq 'https://1.12.12.12/dns-query'
 ) $general['fallback-dns-server']
 $checks += Add-Check 'proxy-dns' (
     $general['proxy-dns-server'] -eq 'https://8.8.8.8/dns-query, https://1.1.1.1/dns-query'
@@ -247,7 +247,7 @@ foreach ($entry in $regionSamples.GetEnumerator()) {
 $checks += Add-Check 'region-node-filters' ($regionFilterErrors.Count -eq 0) "errors=$($regionFilterErrors.Count)"
 
 $allowedRuleTypes = @(
-    'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'IP-CIDR', 'IP-CIDR6',
+    'DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-WILDCARD', 'IP-CIDR', 'IP-CIDR6',
     'IP-ASN', 'GEOIP', 'FINAL', 'USER-AGENT', 'RULE-SET', 'DST-PORT'
 )
 $ruleErrors = @()
@@ -353,7 +353,12 @@ $checks += Add-Check 'tiktok-user-agent' (
 $tiktokSetRules = @($rules | Where-Object {
     $_.Type -eq 'RULE-SET' -and $_.Value -match '/TikTok\.list$'
 })
-$sharedByteDanceDomains = @('byteimg.com', 'bytedance.com', 'bytedance.net', 'pstatp.com', 'snssdk.com')
+$sharedByteDanceDomains = @(
+    'byteimg.com', 'bytedance.com', 'bytedance.net', 'pstatp.com', 'snssdk.com',
+    'bytecdn.com', 'bytecdn.net', 'bytedcdn.com', 'bytedancevod.com', 'bytevcloudvod.com',
+    'bytefcdn.com', 'bytetos.com', 'volccdn.com', 'bytegoofy.com', 'bytegecko.com',
+    'bytescm.com', 'bytednsdoc.com', 'zijieapi.com', 'huoshanstatic.com', 'applogcdn.com'
+)
 $sharedByteDanceRules = @($rules | Where-Object {
     $_.Type -eq 'DOMAIN-SUFFIX' -and $_.Value -in $sharedByteDanceDomains
 })
@@ -761,21 +766,24 @@ function Test-DomainMatch {
     if ($Type -eq 'DOMAIN-KEYWORD') {
         return $domainLower.Contains($valueLower)
     }
+    if ($Type -eq 'DOMAIN-WILDCARD') {
+        return $domainLower -like $valueLower
+    }
     return $false
 }
 
 function Find-DomainPolicy {
-    param([string]$Domain)
+    param([string]$Domain, [switch]$InlineOnly)
 
     foreach ($rule in $script:rules) {
-        if ($rule.Type -in @('DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD')) {
+        if ($rule.Type -in @('DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-WILDCARD')) {
             if (Test-DomainMatch $Domain $rule.Type $rule.Value) {
                 return $rule.Policy
             }
         }
-        elseif ($rule.Type -eq 'RULE-SET') {
+        elseif ($rule.Type -eq 'RULE-SET' -and -not $InlineOnly) {
             foreach ($nestedRule in Get-RuleSetRules $rule.Value) {
-                if ($nestedRule.Type -in @('DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD')) {
+                if ($nestedRule.Type -in @('DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-WILDCARD')) {
                     if (Test-DomainMatch $Domain $nestedRule.Type $nestedRule.Value) {
                         return $rule.Policy
                     }
@@ -789,7 +797,102 @@ function Find-DomainPolicy {
     return ''
 }
 
-$routeTests = [ordered]@{
+# These flows must also match when the remote lists are unavailable.
+$phoneRoutes = [ordered]@{
+    'www.icloud.com' = 'Apple'
+    'mail.icloud.com' = 'Apple'
+    'www.icloud.com.cn' = 'DIRECT'
+    'setup.icloud.com' = 'DIRECT'
+    'gateway.icloud.com' = 'DIRECT'
+    'sharedstreams.icloud.com' = 'DIRECT'
+    'photos.icloud.com' = 'DIRECT'
+    'p37-sharedstreams.icloud.com' = 'DIRECT'
+    'p102-sharedstreams.icloud.com' = 'DIRECT'
+    'p09-photos.icloud.com' = 'DIRECT'
+    'p03-photos.icloud.com.cn' = 'DIRECT'
+    'p42-content.icloud.com' = 'DIRECT'
+    'gateway.icloud-content.com' = 'DIRECT'
+    'cvws.example.icloud-content.com.cn' = 'DIRECT'
+    'example.apzones.com' = 'DIRECT'
+    'example.apzones.com.example.invalid' = 'Final'
+    'www-cdn.icloud.com.akadns.net' = 'Apple'
+    'api.apple-cloudkit.com' = 'DIRECT'
+    'cdn.apple-livephotoskit.com' = 'DIRECT'
+    'mask.icloud.com' = 'Apple'
+    'mask-h2.icloud.com' = 'Apple'
+    'mask-api.icloud.com' = 'Apple'
+    'icloud.com.example.invalid' = 'Final'
+    'p37-sharedstreams.icloud.com.example.invalid' = 'Final'
+    'noticloud-content.com' = 'Final'
+    'graph.instagram.com' = 'Social'
+    'i.instagram.com' = 'Social'
+    'upload.instagram.com' = 'Social'
+    'scontent.cdninstagram.com' = 'Social'
+    'video.igcdn.com' = 'Social'
+    'ig.me' = 'Social'
+    'graph.facebook.com' = 'Social'
+    'graph-video.facebook.com' = 'Social'
+    'rupload.facebook.com' = 'Social'
+    'connect.facebook.net' = 'Social'
+    'scontent.xx.fbcdn.net' = 'Social'
+    'video.fbcdn.com' = 'Social'
+    'fbcdn-a.akamaihd.net' = 'Social'
+    'lookaside.fbsbx.com' = 'Social'
+    'fbsbx.net' = 'Social'
+    'fb.watch' = 'Social'
+    'tfbnw.net' = 'Social'
+    'www.meta.com' = 'Social'
+    'www.meta.ai' = 'AI'
+    'www.threads.com' = 'Social'
+    'www.messenger.com' = 'Social'
+    'studio.youtube.com' = 'YouTube'
+    'upload.youtube.com' = 'YouTube'
+    'rr1.example.googlevideo.com' = 'YouTube'
+    'i.ytimg.com' = 'YouTube'
+    'youtubei.googleapis.com' = 'Google'
+    'youtube.googleapis.com' = 'Google'
+    'yt3.ggpht.com' = 'Google'
+    'live.douyin.com' = 'Domestic'
+    'v3.douyinvod.com' = 'Domestic'
+    'idouyinliving.com' = 'Domestic'
+    'douyinfe.com' = 'Domestic'
+    'douyincloud.net' = 'Domestic'
+    'douyincloud.run' = 'Domestic'
+    'douyinpay.com' = 'Domestic'
+    'v1.bytevcloudvod.com' = 'Domestic'
+    'v2.bytedancevod.com' = 'Domestic'
+    'lf-c-flwb.bytetos.com' = 'Domestic'
+    'lf-cdn-tos.bytescm.com' = 'Domestic'
+    'lf-security.bytegoofy.com' = 'Domestic'
+    'lf-static.applogcdn.com' = 'Domestic'
+    'lf-webcast-gr-sourcecdn.bytegecko.com' = 'Domestic'
+    'lf-webcast-platform.bytetos.com' = 'Domestic'
+    'lf3-static.bytednsdoc.com' = 'Domestic'
+    'mon.zijieapi.com' = 'Domestic'
+    'aweme.snssdk.com' = 'Domestic'
+    'p3-juejin.byteimg.com' = 'Domestic'
+    'p1-tt.byteimg.com' = 'TikTok'
+    'p9-tt.byteimg.com' = 'TikTok'
+    'p26-tt.byteimg.com' = 'TikTok'
+    'p1-tt-ipv6.byteimg.com' = 'TikTok'
+    'p3-tt-ipv6.byteimg.com' = 'TikTok'
+    'p16-ttcdn-tos.byteimg.com' = 'TikTok'
+    'v16.tiktokcdn.com' = 'TikTok'
+    'webcast.tiktok.com' = 'TikTok'
+    'sm2.doh.pub' = 'DNS'
+    'doh.dns.pub' = 'DNS'
+    'example.dot.pub' = 'DNS'
+    'example.dns.alidns.com' = 'DNS'
+    'security.cloudflare-dns.com' = 'DNS'
+    'example.dns.nextdns.io' = 'DNS'
+}
+$inlineFailures = foreach ($entry in $phoneRoutes.GetEnumerator()) {
+    $actual = Find-DomainPolicy $entry.Key -InlineOnly
+    if ($actual -ne $entry.Value) { "$($entry.Key): expected $($entry.Value), got $actual" }
+}
+$checks += Add-Check 'phone-routes-without-lists' (-not $inlineFailures) "tests=$($phoneRoutes.Count); $($inlineFailures -join ' | ')"
+
+$routeTests = $phoneRoutes + [ordered]@{
     'todesk.com' = 'DIRECT'
     'api.todesk.com' = 'DIRECT'
     'resource.todesk.com' = 'DIRECT'
@@ -910,18 +1013,15 @@ $routeTests = [ordered]@{
     'douyinact.com' = 'Domestic'
     'douyinact.net' = 'Domestic'
     'v.douyin.com' = 'Domestic'
-    'aweme.snssdk.com' = 'Domestic'
     'www.jianying.com' = 'Domestic'
     'www.jianyingmicro.com' = 'Domestic'
     'www.editorjianying.com' = 'Domestic'
     'www.editorjianyingk.com' = 'Domestic'
-    'live.douyin.com' = 'Domestic'
     'sso.douyin.com' = 'Domestic'
     'douyinliving.com' = 'Domestic'
     'douyinvideo.net' = 'Domestic'
     'idouyinvod.com' = 'Domestic'
     'p3-sign.douyinpic.com' = 'Domestic'
-    'p3-juejin.byteimg.com' = 'Domestic'
     'www.bytedance.com' = 'Domestic'
     'www.taobao.com' = 'Domestic'
     'www.jd.com' = 'Domestic'
@@ -976,25 +1076,15 @@ $routeTests = [ordered]@{
     'chat.qwen.ai' = 'Domestic'
     'open.bigmodel.cn' = 'Domestic'
     'www.apple.com' = 'Apple'
-    'www.icloud.com' = 'Apple'
-    'www.icloud.com.cn' = 'DIRECT'
-    'setup.icloud.com' = 'Apple'
-    'gateway.icloud-content.com' = 'Apple'
-    'www-cdn.icloud.com.akadns.net' = 'Apple'
     'www.outlook.com' = 'Microsoft'
     'mail.google.com' = 'Google'
     'www.google.cn' = 'Google'
     'www.youtube.com' = 'YouTube'
-    'i.ytimg.com' = 'YouTube'
     'www.tiktok.com' = 'TikTok'
     'open.tiktokapis.com' = 'TikTok'
     'accounts.tiktok.com' = 'TikTok'
-    'webcast.tiktok.com' = 'TikTok'
-    'v16.tiktokcdn.com' = 'TikTok'
     'tlivecdn.com' = 'TikTok'
     'p16-tiktokcdn-com.akamaized.net' = 'TikTok'
-    'p1-tt.byteimg.com' = 'TikTok'
-    'p9-tt.byteimg.com' = 'TikTok'
     'unlisted-customer.akamaized.net' = 'Global'
     'www.capcut.com' = 'TikTok'
     'www.capcutapi.com' = 'TikTok'
@@ -1006,7 +1096,6 @@ $routeTests = [ordered]@{
     'www.tiktok.com.example.invalid' = 'Final'
     'www.tiktokshop.com' = 'TikTok'
     'www.instagram.com' = 'Social'
-    'scontent.cdninstagram.com' = 'Social'
     'www.facebook.com' = 'Social'
     'static.xx.fbcdn.net' = 'Social'
     'www.threads.net' = 'Social'
@@ -1023,7 +1112,6 @@ $routeTests = [ordered]@{
     'claude.com' = 'AI'
     'api.anthropic.com' = 'AI'
     'openrouter.ai' = 'AI'
-    'www.meta.ai' = 'AI'
     'www.grok.com' = 'AI'
     'api.cohere.com' = 'AI'
     'character.ai' = 'AI'
@@ -1095,7 +1183,6 @@ $routeTests = [ordered]@{
     'www.github.com' = 'Global'
     'api.github.com' = 'Global'
     'www.microsoft.com' = 'Microsoft'
-    'www.meta.com' = 'Social'
     'www.discord.com' = 'Global'
     'www.amazon.com' = 'Global'
     'www.wikipedia.org' = 'Global'
@@ -1152,22 +1239,23 @@ $dnsAddresses = @(
     '9.9.9.9/32', '149.112.112.112/32',
     '208.67.222.222/32', '208.67.220.220/32',
     '94.140.14.14/32', '94.140.15.15/32',
+    '1.12.12.12/32', '120.53.53.53/32',
     '223.5.5.5/32', '223.6.6.6/32', '119.29.29.29/32', '180.76.76.76/32'
 )
 $dnsRuleErrors = @()
 foreach ($address in $dnsAddresses) {
     if (@($rules | Where-Object {
-        $_.Type -eq 'IP-CIDR' -and $_.Value -eq $address -and $_.Policy -eq 'DNS'
+        $_.Type -eq 'IP-CIDR' -and $_.Value -eq $address -and $_.Policy -eq 'DNS' -and $_.Line -lt $firstRemoteSet
     }).Count -ne 1) {
         $dnsRuleErrors += $address
     }
 }
 $checks += Add-Check 'dns-ip-routing' ($dnsRuleErrors.Count -eq 0) "errors=$($dnsRuleErrors.Count)"
 
-$dnsPortRules = @($rules | Where-Object {
-    $_.Type -eq 'DST-PORT' -and $_.Value -in @('53', '853') -and $_.Policy -eq 'DNS'
-})
-$checks += Add-Check 'dns-port-routing' ($dnsPortRules.Count -eq 2) "rules=$($dnsPortRules.Count)"
+$dnsPortRules = @($rules | Select-Object -First 2 -ExpandProperty Raw | Sort-Object)
+$checks += Add-Check 'dns-port-routing' (
+    ($dnsPortRules -join '|') -eq 'DST-PORT,53,DNS|DST-PORT,853,DNS'
+) "first rules=$($dnsPortRules -join ' | ')"
 
 $lanAddresses = @('192.168.0.0/16', '10.0.0.0/8', '172.16.0.0/12', '127.0.0.0/8')
 $lanRuleErrors = @()

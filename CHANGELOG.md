@@ -1,3 +1,10 @@
+# v3.0.4 — 2026-12-28
+
+- Route iCloud Shared Albums partitions, Photos, content delivery, setup, gateway, CloudKit, LivePhotosKit and mainland iCloud hosts under `apzones.com` directly before the Apple group. Retain the proxy for Private Relay and other Apple addresses.
+- Pin additional Meta media hosts, YouTube links and TikTok shared hosts in the profile. Add mainland Douyin media and live delivery domains after TikTok matching.
+- Give DNS ports priority, cover listed encrypted resolver subdomains and DNSPod IPs, and use a second provider for encrypted fallback on the direct path.
+- Test critical phone routes with and without remote lists. Keep the same profile URL, 22 list URLs and home-screen nodes.
+
 # v3.0.3 — 2026-12-15
 
 - Set the profile's `update-url` in `[General]` to the existing raw configuration URL. Leave all routing policies, DNS settings and 22 remote lists unchanged.
