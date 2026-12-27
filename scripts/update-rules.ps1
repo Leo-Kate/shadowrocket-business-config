@@ -48,7 +48,10 @@ $internationalDomains = @(
     'icbc.com.es', 'icbc.com.kh', 'icbc.com.kw', 'icbc.com.la', 'icbc.com.mm',
     'icbc.com.mx', 'icbc.com.pe', 'icbc.com.pk', 'icbc.com.qa', 'icbc.com.vn',
     'icbc.de', 'icbc.eu', 'icbc.lu', 'icbci.com.hk', 'ccbintl.com.hk',
-    'icbcmanila.com.cn', 'icbclondon.com', 'bankcomm.com.hk', 'bankcomm.com.mo',
+    'icbcmanila.com.cn', 'icbclondon.com',
+    'icbcbr.com.br', 'icbcmoscow.ru', 'icbcparis.fr', 'icbcthai.com',
+    'icbcstandardbank.com', 'cmbwinglungbank.com', 'pingan.com.hk',
+    'bankcomm.com.hk', 'bankcomm.com.mo',
     'bankcomm.com.tw', 'bankcomm.com.au', 'itigerup.com', 'tigerbrokers.net',
     'kwai.com', 'kwai.net', 'oversea-ks-cdn.com', 'aliexpress.com', 'aliexpress.ru',
     'lazada.com', 'temu.com', 'shein.com',
@@ -74,7 +77,14 @@ $excludedRules = @{
         'DOMAIN-SUFFIX,biliintl.co', 'DOMAIN-SUFFIX,biliintl.com'
     )
     'Prevent_DNS_Leaks.list' = @('DOMAIN-KEYWORD,leak')
-    'Proxy.list' = @('DOMAIN-KEYWORD,leak')
+    # Keep older profiles on the mainland path when only their lists refresh.
+    'Disney.list' = @('DOMAIN-SUFFIX,shanghaidisneyresort.com')
+    'Proxy.list' = @(
+        'DOMAIN-KEYWORD,leak', 'DOMAIN-SUFFIX,xn--bnq297cix3a.cn',
+        'DOMAIN-SUFFIX,4008-517-517.cn', 'DOMAIN-SUFFIX,mcd.cn',
+        'DOMAIN-SUFFIX,mcdonalds.com.cn', 'DOMAIN-SUFFIX,samsung.com.cn',
+        'DOMAIN-SUFFIX,visa.cn', 'DOMAIN-SUFFIX,shanghaidisneyresort.com'
+    )
     'TikTok.list' = @(
         'DOMAIN,api.snapkit.com',
         'DOMAIN,cocacola.co.jp',
@@ -93,6 +103,7 @@ $requiredRules = @{
         'IP-CIDR,123.66.0.0/16,no-resolve', 'IP-CIDR,221.174.0.0/17,no-resolve',
         'IP-CIDR,223.26.0.0/24,no-resolve'
     )
+    'ChinaDomain.list' = @('DOMAIN-SUFFIX,shanghaidisneyresort.com')
     'Proxy.list' = $internationalRules
     'Bilibili.list' = @('DOMAIN,api.biliapi.net')
     'PayPal.list' = @('DOMAIN-SUFFIX,paypal-mktg.com', 'DOMAIN-SUFFIX,xn--bnq297cix3a.cn')
@@ -104,7 +115,7 @@ $requiredRules = @{
         'DOMAIN-SUFFIX,tiktok-minis.com', 'DOMAIN-SUFFIX,tiktok-row.net',
         'DOMAIN-SUFFIX,tiktokeu-cdn.com', 'DOMAIN-SUFFIX,tiktokminis.us',
         'DOMAIN-SUFFIX,tiktokrow-cdn.com', 'DOMAIN-SUFFIX,tiktokvapp.com',
-        'DOMAIN-SUFFIX,tiktokw.eu'
+        'DOMAIN-SUFFIX,tiktokw.eu', 'DOMAIN-SUFFIX,ttcdn-us.com'
     )
     'WeChat.list' = @(
         'DOMAIN-SUFFIX,serviceweixin.com', 'DOMAIN-SUFFIX,wechatapp.com',
@@ -280,11 +291,11 @@ try {
         }
 
         if ($name -eq 'ChinaIP.list') {
-            # Reviewed against APNIC and route announcements on 2026-12-15.
+            # Includes 102.220.89.0/24 (AFRINIC, ZA) reviewed on 2026-12-28.
             # Omit new foreign/unconfirmed ranges and replace the three fragmented
             # or mixed prefixes with their reviewed counterparts in requiredRules.
             $skipPrefixes = @(
-                '64.96.5.0/24', '87.82.58.0/24', '103.98.75.0/24', '107.148.6.0/24',
+                '64.96.5.0/24', '87.82.58.0/24', '102.220.89.0/24', '103.98.75.0/24', '107.148.6.0/24',
                 '108.165.28.0/22', '202.92.4.0/22', '203.162.166.0/23', '222.167.160.0/23',
                 '223.26.1.0/24', '223.26.0.0/23', '123.66.128.0/17', '221.174.16.0/21', '221.174.24.0/23'
             )

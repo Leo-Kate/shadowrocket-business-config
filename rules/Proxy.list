@@ -1,5 +1,5 @@
 # 规则名称: Proxy
-# Active rules after local curation: 17509
+# Active rules after local curation: 17514
 
 DOMAIN,api.avax.network
 DOMAIN,api.sprig.com
@@ -234,7 +234,6 @@ DOMAIN-SUFFIX,3ren.ca
 DOMAIN-SUFFIX,3scale.net
 DOMAIN-SUFFIX,3tui.net
 DOMAIN-SUFFIX,3xplanet.com
-DOMAIN-SUFFIX,4008-517-517.cn
 DOMAIN-SUFFIX,40momporntube.com
 DOMAIN-SUFFIX,40somethingmag.com
 DOMAIN-SUFFIX,41maonn.com
@@ -15976,7 +15975,6 @@ DOMAIN-SUFFIX,xn--8uq428d76d.tokyo
 DOMAIN-SUFFIX,xn--90wwvt03e.com
 DOMAIN-SUFFIX,xn--9kr7l.com
 DOMAIN-SUFFIX,xn--9trs65b.com
-DOMAIN-SUFFIX,xn--bnq297cix3a.cn
 DOMAIN-SUFFIX,xn--cck4d8b3009a.com
 DOMAIN-SUFFIX,xn--cckwcxetd
 DOMAIN-SUFFIX,xn--cer18jcpe41t.com
@@ -17497,6 +17495,13 @@ DOMAIN-SUFFIX,icbci.com.hk
 DOMAIN-SUFFIX,ccbintl.com.hk
 DOMAIN-SUFFIX,icbcmanila.com.cn
 DOMAIN-SUFFIX,icbclondon.com
+DOMAIN-SUFFIX,icbcbr.com.br
+DOMAIN-SUFFIX,icbcmoscow.ru
+DOMAIN-SUFFIX,icbcparis.fr
+DOMAIN-SUFFIX,icbcthai.com
+DOMAIN-SUFFIX,icbcstandardbank.com
+DOMAIN-SUFFIX,cmbwinglungbank.com
+DOMAIN-SUFFIX,pingan.com.hk
 DOMAIN-SUFFIX,bankcomm.com.hk
 DOMAIN-SUFFIX,bankcomm.com.mo
 DOMAIN-SUFFIX,bankcomm.com.tw

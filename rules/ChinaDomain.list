@@ -1,5 +1,5 @@
 # 规则名称: ChinaDomain
-# Active rules after local safety filters: 12839
+# Active rules after local curation: 12833
 
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc31.ourdvsss.com
 DOMAIN,0gr4uqmtt8y41hcjsgrzdrc3s.ourdvsss.com
@@ -2775,7 +2775,6 @@ DOMAIN-SUFFIX,cmbimg.com
 DOMAIN-SUFFIX,cmbt.cn
 DOMAIN-SUFFIX,cmbuat.com
 DOMAIN-SUFFIX,cmburl.cn
-DOMAIN-SUFFIX,cmbwinglungbank.com
 DOMAIN-SUFFIX,cmccb2b.com
 DOMAIN-SUFFIX,cmcloud.org
 DOMAIN-SUFFIX,cmcm.com
@@ -5366,25 +5365,20 @@ DOMAIN-SUFFIX,icbc
 DOMAIN-SUFFIX,icbc-ltd.com
 DOMAIN-SUFFIX,icbc.com.cn
 DOMAIN-SUFFIX,icbcalmaty.kz
-DOMAIN-SUFFIX,icbcbr.com.br
 DOMAIN-SUFFIX,icbccs.com.cn
 DOMAIN-SUFFIX,icbccstz.com.cn
 DOMAIN-SUFFIX,icbcina.com
 DOMAIN-SUFFIX,icbcindia.com
 DOMAIN-SUFFIX,icbcit.com
 DOMAIN-SUFFIX,icbcme.ae
-DOMAIN-SUFFIX,icbcmoscow.ru
 DOMAIN-SUFFIX,icbcmy.com
 DOMAIN-SUFFIX,icbcnz.com
 DOMAIN-SUFFIX,icbcpanama.com
-DOMAIN-SUFFIX,icbcparis.fr
 DOMAIN-SUFFIX,icbcpl.com
 DOMAIN-SUFFIX,icbcstandard.com
-DOMAIN-SUFFIX,icbcstandardbank.com
 DOMAIN-SUFFIX,icbcstandardresources.com
 DOMAIN-SUFFIX,icbcstandardsecurities.com
 DOMAIN-SUFFIX,icbcswiss.com
-DOMAIN-SUFFIX,icbcthai.com
 DOMAIN-SUFFIX,icbkfs.com
 DOMAIN-SUFFIX,icbkus.com
 DOMAIN-SUFFIX,icesmall.cn
@@ -7873,7 +7867,6 @@ DOMAIN-SUFFIX,pilishufang.com
 DOMAIN-SUFFIX,pinduoduo.com
 DOMAIN-SUFFIX,pingan.com
 DOMAIN-SUFFIX,pingan.com.cn
-DOMAIN-SUFFIX,pingan.com.hk
 DOMAIN-SUFFIX,pinganonline.com.cn
 DOMAIN-SUFFIX,pinganventures.com
 DOMAIN-SUFFIX,pingplusplus.com
@@ -12840,3 +12833,6 @@ DOMAIN-SUFFIX,飞飞.cn
 DOMAIN-SUFFIX,飞飞.com
 DOMAIN-SUFFIX,飞飞.net
 DOMAIN-SUFFIX,飞飞.中国
+
+# Locally maintained service rules
+DOMAIN-SUFFIX,shanghaidisneyresort.com

@@ -9,8 +9,8 @@ https://raw.githubusercontent.com/Leo-Kate/shadowrocket-business-config/main/Sha
 ```
 
 1. 已有配置能正常更新时，直接在「配置」页更新。首次添加或旧配置提示「错误的 URL」时，保留旧配置，点「＋」粘贴上面的完整地址，下载一份新配置。如提示重名，先备份或重命名旧文件。
-2. 查看新文件首行是否为 `v3.0.4`，确认 `[General]` 下的 `update-url` 指向上面的地址。选「使用配置」。
-3. 全局路由选「配置」，首页保留原节点，重连一次。需要时刷新配置引用的远程规则集，无需逐条添加这 22 份规则。
+2. 查看新文件首行是否为 `v3.0.5`，确认 `[General]` 下的 `update-url` 指向上面的地址。选「使用配置」。
+3. 一并刷新配置引用的 22 份远程规则集，无需逐条添加。全局路由选「配置」，首页保留原节点，重连一次。单独更新名单会保留旧主配置的优先规则，例如工行巴黎、莫斯科分行的子域名仍可能走直连。
 
 如果从「＋」也无法下载，在同一部手机、同一网络下用 Safari 打开上面的地址，检查能否读到配置正文。旧文件可能没有保存可用的更新地址，线上发布新版不会自动改写手机里的旧文件。
 
@@ -48,13 +48,13 @@ Use the fixed URL above in Shadowrocket's Configuration tab. The profile contain
 ## DNS And IPv6
 
 - DIRECT domains use AliDNS DoH with DNSPod as an independent encrypted fallback. Both use IP addresses to avoid an initial hostname lookup.
-- Proxy domains are resolved remotely by the selected proxy server rather than by the DIRECT-domain DoH path.
-- `proxy-dns-server` uses Google and Cloudflare IP-literal DoH to resolve node hostnames without system DNS or a bootstrap lookup.
-- `dns-fallback-system = false`, `dns-direct-system = false`, and encrypted fallback resolvers prevent system DNS fallback.
-- `hijack-dns = *:53` intercepts hard-coded plaintext DNS.
+- For proxied connections, the profile requests remote resolution when the app supplies a hostname and the proxy protocol supports it.
+- `proxy-dns-server` specifies Google and Cloudflare DoH for the proxy node's own hostname. Check application DNS separately.
+- `dns-fallback-system = false` and `dns-direct-system = false` disable the profile's system resolver fallback and direct system lookups.
+- `hijack-dns = *:53` requests interception of port 53 queries that enter the tunnel.
 - Port 53, DNS-over-TLS port 853, and common application-owned DoH endpoints are routed through the `DNS` policy group.
-- `block-quic = all-proxy` prevents proxied UDP/443 from bypassing an incompatible node.
-- `ipv6 = false` and `prefer-ipv6 = false` prevent application IPv6 bypass.
+- `block-quic = all-proxy` targets proxied QUIC traffic. The profile rejects unsupported UDP relay requests.
+- `ipv6 = false` and `prefer-ipv6 = false` configure the tunnel for IPv4. Verify actual IPv6 routing on dual-stack Wi-Fi and cellular networks after reconnecting and waking the phone.
 - China IP and `GEOIP,CN` rules use `no-resolve`, so an unknown overseas hostname is not locally resolved merely to test whether its answer is in China.
 
 Application-owned DoH uses HTTPS. The profile routes listed resolver hosts, their subdomains and listed resolver IPs through `DNS`. Other HTTPS endpoints follow ordinary destination rules, including domestic matches. The profile's own resolver handles DIRECT-domain queries. Check the actual DNS path on each device and network.
@@ -104,7 +104,7 @@ GitHub checks upstream managed rules every Monday at 11:23 Asia/Shanghai. A chan
 
 The refresh limits ChinaDomain to host and suffix rules and removes known international services. ChinaIP and service-specific lists own the IP rules. Check newly added and removed ranges against regional allocations and routing announcements before merging. The validator rejects overlap with the reviewed exclusions even when the upstream prefix length changes. Review the pinned prefixes periodically.
 
-WeChat IPv4 routes are limited to the reviewed networks and nine individual hosts. New ranges and changes to existing prefixes require review before publication.
+The main profile duplicates nine reviewed WeChat IPv4 host routes from the WeChat list. Each uses a single /32 so these connections still go direct if the list is unavailable. New ranges and changes to existing prefixes require review before publication.
 
 The refresh also runs when its workflow or maintenance scripts change. Review publication has its own regression checks. If repository policy prevents `GITHUB_TOKEN` from creating a new pull request, validated changes stay on the review branch and the run reports an explicit warning with a manual compare link. Existing pull requests continue to be updated. Download, validation, branch publication, and other GitHub API failures still fail the run. This does not enable automatic approval or merging, or change notification preferences.
 
@@ -120,7 +120,7 @@ Review the diff and run routing validation before committing. The `v1.0.0` Git t
 
 This profile controls traffic while Shadowrocket is active in Configuration mode. It is not an OS-level always-on VPN or a kill switch when the VPN is stopped. Actual public IP, DNS, and IPv6 behavior must be verified on each device and network; DNS resolver IPs do not have to equal the proxy exit IP. Domestic and explicit DIRECT services intentionally use the local network.
 
-GitHub Actions runs the same configuration validator on pushes and pull requests. It checks policy references, routing order, remote-list content and representative service domains. The tests simulate rule matching and cannot confirm an iPhone's network exit.
+GitHub Actions runs the same configuration validator on pushes and pull requests. It checks policy references, routing order, remote-list content and representative service domains. For critical phone destinations it checks the built-in rules alone and every matching list that could win if earlier lists are missing. The tests simulate rule matching. Verify the actual network exit on the iPhone.
 
 ## Node Safety
 

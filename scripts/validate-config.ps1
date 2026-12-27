@@ -28,6 +28,8 @@ function Add-Check {
 $sections = @()
 $section = ''
 $general = @{}
+$duplicateDefinitions = @()
+$rewrites = @()
 $updateUrlCount = 0
 $groups = @{}
 $rules = @()
@@ -50,7 +52,9 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
 
     if ($section -eq 'General' -and $trimmed.Contains('=')) {
         $pair = $trimmed.Split('=', 2)
-        $general[$pair[0].Trim().ToLowerInvariant()] = $pair[1].Trim()
+        $name = $pair[0].Trim().ToLowerInvariant()
+        if ($general.ContainsKey($name)) { $duplicateDefinitions += "General $name" }
+        $general[$name] = $pair[1].Trim()
         continue
     }
 
@@ -60,6 +64,7 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
         $parts = @($pair[1].Split(',') | ForEach-Object { $_.Trim() })
         $members = @($parts | Select-Object -Skip 1 | Where-Object { -not $_.Contains('=') })
         $options = @($parts | Select-Object -Skip 1 | Where-Object { $_.Contains('=') })
+        if ($groups.ContainsKey($name)) { $duplicateDefinitions += "Proxy Group $name" }
         $groups[$name] = [pscustomobject]@{
             Name = $name
             Type = $parts[0].ToLowerInvariant()
@@ -69,6 +74,8 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
         }
         continue
     }
+
+    if ($section -eq 'URL Rewrite') { $rewrites += $trimmed }
 
     if ($section -eq 'Rule') {
         $parts = @($trimmed.Split(',') | ForEach-Object { $_.Trim() })
@@ -96,6 +103,25 @@ for ($index = 0; $index -lt $lines.Count; $index++) {
 $checks = @()
 $sectionNames = ($sections | ForEach-Object { $_.Name }) -join ','
 $checks += Add-Check 'sections' ($sectionNames -eq 'General,Proxy Group,Rule,Host,URL Rewrite') $sectionNames
+
+$checks += Add-Check 'duplicate-definitions' ($duplicateDefinitions.Count -eq 0) ($duplicateDefinitions -join ', ')
+
+# Probe the actual 302 patterns, including lookalikes that an unescaped dot accepts.
+$rewriteErrors = @()
+foreach ($label in @('g', 'google')) {
+    $target = "https://www.$label.cn/search?q=test"
+    $hits = @($rewrites | Where-Object { $target -match ($_ -split '\s+')[0] })
+    if ($hits.Count -ne 1) { $rewriteErrors += $target; continue }
+    $pattern, $replacement, $status = $hits[0] -split '\s+'
+    if ($status -ne '302' -or ($target -replace $pattern, $replacement) -cne 'https://www.google.com/search?q=test' -or
+        ("http://$label.cn" -replace $pattern, $replacement) -cne 'https://www.google.com') {
+        $rewriteErrors += $label
+    }
+    foreach ($other in @("https://www-$label.cn/", "https://$($label)xcn/", "https://$label.cn.example.org/")) {
+        if ($other -match $pattern) { $rewriteErrors += $other }
+    }
+}
+$checks += Add-Check 'google-url-rewrite' ($rewrites.Count -eq 2 -and !$rewriteErrors) "rules=$($rewrites.Count); errors=$($rewriteErrors -join ', ')"
 
 $expectedUpdateUrl = 'https://raw.githubusercontent.com/Leo-Kate/shadowrocket-business-config/main/Shadowrocket_Business_Stable.conf'
 $checks += Add-Check 'profile-update-url' (
@@ -432,13 +458,14 @@ foreach ($rule in @($rules | Where-Object { $_.Type -eq 'RULE-SET' })) {
             $ruleSetErrors += "Line $($rule.Line): missing local mirror $fileName"
             continue
         }
+        if ($localRuleSets.ContainsKey($rule.Value)) { $ruleSetErrors += "duplicate RULE-SET $fileName" }
         $localRuleSets[$rule.Value] = $localPath
     }
     catch {
         $ruleSetErrors += "Line $($rule.Line): invalid URL $($rule.Value)"
     }
 }
-$checks += Add-Check 'rule-set-mirrors' ($ruleSetErrors.Count -eq 0) "sets=$($localRuleSets.Count); errors=$($ruleSetErrors.Count)"
+$checks += Add-Check 'rule-set-mirrors' ($ruleSetErrors.Count -eq 0) "sets=$($localRuleSets.Count); errors=$($ruleSetErrors.Count); first=$($ruleSetErrors[0])"
 $checks += Add-Check 'managed-rule-count' ($localRuleSets.Count -eq 22) "sets=$($localRuleSets.Count)"
 
 $wechatSets = @($rules | Where-Object { $_.Type -eq 'RULE-SET' -and $_.Value -match '/WeChat\.list$' })
@@ -528,8 +555,13 @@ $managedAllowedTypes = @(
     'PROCESS-NAME', 'URL-REGEX', 'DEST-PORT', 'DST-PORT', 'PROTOCOL',
     'AND', 'OR', 'NOT'
 )
+# Older profiles can receive new lists before they receive inline exceptions.
+$localServices = @('4008-517-517.cn', 'mcd.cn', 'mcdonalds.com.cn', 'samsung.com.cn',
+    'visa.cn', 'shanghaidisneyresort.com', 'xn--bnq297cix3a.cn')
+$localConflicts = @()
 $managedRuleErrors = @()
 foreach ($localPath in @($localRuleSets.Values | Sort-Object -Unique)) {
+    $listName = Split-Path -Leaf $localPath
     $lineNumber = 0
     foreach ($line in Get-Content -LiteralPath $localPath -Encoding UTF8) {
         $lineNumber++
@@ -547,6 +579,22 @@ foreach ($localPath in @($localRuleSets.Values | Sort-Object -Unique)) {
         if ($parts.Count -lt 2 -or -not $parts[1]) {
             $managedRuleErrors += "$(Split-Path -Leaf $localPath):$lineNumber missing value"
             continue
+        }
+        if ($listName -in @('Proxy.list', 'Disney.list') -and $type -like 'DOMAIN*') {
+            $domain = $parts[1].TrimEnd('.').ToLowerInvariant()
+            # Neither list currently needs arbitrary patterns. Review any new
+            # ones before assuming they are safe for all service subdomains.
+            if ($type -in @('DOMAIN-WILDCARD', 'DOMAIN-REGEX')) {
+                $localConflicts += "$listName requires review: $trimmed"
+            }
+            foreach ($site in $localServices) {
+                if (($type -eq 'DOMAIN-KEYWORD' -and ("www.$site".Contains($domain) -or "shop.$site".Contains($domain))) -or
+                    ($type -in @('DOMAIN', 'DOMAIN-SUFFIX') -and ($domain -eq $site -or $domain.EndsWith(".$site"))) -or
+                    ($type -eq 'DOMAIN-SUFFIX' -and $site.EndsWith(".$domain"))) {
+                    $localConflicts += "$listName $trimmed"
+                    break
+                }
+            }
         }
         if (@($parts | Select-Object -Skip 2 | Where-Object { $_ -in $reservedPolicies }).Count -gt 0) {
             $managedRuleErrors += "$(Split-Path -Leaf $localPath):$lineNumber embeds a policy"
@@ -583,6 +631,7 @@ foreach ($localPath in @($localRuleSets.Values | Sort-Object -Unique)) {
 }
 $managedRuleDetail = if ($managedRuleErrors.Count) { $managedRuleErrors[0] } else { 'none' }
 $checks += Add-Check 'managed-rule-syntax' ($managedRuleErrors.Count -eq 0) "errors=$($managedRuleErrors.Count); first=$managedRuleDetail"
+$checks += Add-Check 'domestic-service-overlap' (!$localConflicts) "conflicts=$($localConflicts.Count); first=$($localConflicts[0])"
 
 $chinaDomainKeys = @{}
 $domesticScopeErrors = @()
@@ -608,7 +657,9 @@ $proxyEditionSuffixes = @('bilibili.tv', 'biliintl.co', 'biliintl.com', 'kwai.co
     'wechatpay.com.my', 'aliexpress.com', 'temu.com', 'shein.com',
     'genshinimpact.com', 'honkaiimpact3.com', 'honkaistarrail.com', 'hoyo.link',
     'hoyolab.com', 'hoyoverse.com', 'n0vadesktop.com', 'starrails.com',
-    'zenlesszonezero.com', 'lazada.com')
+    'zenlesszonezero.com', 'lazada.com', 'icbcmanila.com.cn',
+    'icbcbr.com.br', 'icbcmoscow.ru', 'icbcparis.fr', 'icbcthai.com',
+    'icbcstandardbank.com', 'cmbwinglungbank.com', 'pingan.com.hk')
 $internationalSuffixes = @($proxyEditionSuffixes) + @('apiintl.biliapi.net')
 $internationalHosts = @()
 foreach ($line in Get-Content -LiteralPath (Join-Path $rulesDir 'TikTok.list') -Encoding UTF8) {
@@ -634,7 +685,7 @@ function Get-IPv4Range {
     $start = $value - ($value % $size)
     return @($start, ($start + $size - 1))
 }
-$excludedRanges = @('64.96.5.0/24', '87.82.58.0/24', '103.98.75.0/24', '107.148.6.0/24',
+$excludedRanges = @('64.96.5.0/24', '87.82.58.0/24', '102.220.89.0/24', '103.98.75.0/24', '107.148.6.0/24',
     '108.165.28.0/22', '202.92.4.0/22', '203.162.166.0/23', '222.167.160.0/23', '223.26.1.0/24')
 $excludedBounds = @{}
 foreach ($cidr in $excludedRanges) { $excludedBounds[$cidr] = Get-IPv4Range $cidr }
@@ -660,6 +711,7 @@ $checks += Add-Check 'china-ip-prefix-review' (
 # Never widen a retained WeChat host into a shared cloud network. Confirm critical
 # rules survive in the lists themselves even when the active .conf also has them.
 $listPins = @{
+    'ChinaDomain.list' = @('DOMAIN-SUFFIX,shanghaidisneyresort.com')
     'WeChat.list' = @(
         'DOMAIN-SUFFIX,serviceweixin.com', 'DOMAIN-SUFFIX,wechatapp.com',
         'DOMAIN-SUFFIX,wxpayui.com', 'DOMAIN-SUFFIX,wechatpay.cn',
@@ -673,7 +725,7 @@ $listPins = @{
         'DOMAIN-SUFFIX,tiktok-minis.com', 'DOMAIN-SUFFIX,tiktok-row.net',
         'DOMAIN-SUFFIX,tiktokeu-cdn.com', 'DOMAIN-SUFFIX,tiktokminis.us',
         'DOMAIN-SUFFIX,tiktokrow-cdn.com', 'DOMAIN-SUFFIX,tiktokvapp.com',
-        'DOMAIN-SUFFIX,tiktokw.eu'
+        'DOMAIN-SUFFIX,tiktokw.eu', 'DOMAIN-SUFFIX,ttcdn-us.com'
     )
     'Bilibili.list' = @('DOMAIN,api.biliapi.net')
     'Proxy.list' = @('DOMAIN-SUFFIX,apiintl.biliapi.net') + @($proxyEditionSuffixes | ForEach-Object { "DOMAIN-SUFFIX,$_" })
@@ -682,6 +734,21 @@ $listPinErrors = @()
 $wechatAddresses = @('101.32.104.4', '101.32.104.41', '101.32.104.56', '101.32.118.25',
     '101.32.133.16', '101.32.133.209', '101.32.133.53', '129.226.107.244', '129.226.3.47')
 $listPins['WeChat.list'] += @($wechatAddresses | ForEach-Object { "IP-CIDR,$_/32,no-resolve" })
+# Without a downloaded list, each reviewed address must still match exactly
+# one direct /32. A shared prefix or an earlier conflicting route is unsafe.
+$wechatIpErrors = @()
+$inlineIPv4 = @($rules | Where-Object { $_.Type -eq 'IP-CIDR' })
+foreach ($address in $wechatAddresses) {
+    $value = (Get-IPv4Range "$address/32")[0]
+    $hits = @(foreach ($route in $inlineIPv4) {
+        $lo, $hi = Get-IPv4Range $route.Value
+        if ($lo -le $value -and $value -le $hi) { $route }
+    })
+    if ($hits.Count -ne 1 -or $hits[0].Raw -ne "IP-CIDR,$address/32,DIRECT,no-resolve" -or
+        $hits[0].Line -ge $wechatSets[0].Line) { $wechatIpErrors += $address }
+}
+$checks += Add-Check 'wechat-inline-ip' (!$wechatIpErrors) "tests=$($wechatAddresses.Count); errors=$($wechatIpErrors -join ', ')"
+
 # A newly added adjacent range can bypass an overlap check against the pinned hosts.
 # Require review for every new IPv4 prefix, even if it covers none of those hosts.
 $reviewedWechatIPv4 = @(
@@ -713,6 +780,7 @@ foreach ($line in Get-Content -LiteralPath (Join-Path $rulesDir 'Proxy.list') -E
         $proxyDomainKeys["$($parts[0])|$($parts[1])"] = $true
     }
 }
+
 $actualBroadOverlaps = @($chinaDomainKeys.Keys | Where-Object { $proxyDomainKeys.ContainsKey($_) } | Sort-Object)
 $expectedBroadOverlaps = @(
     'domain-suffix|apache.org',
@@ -780,7 +848,7 @@ function Test-DomainMatch {
 }
 
 function Find-DomainPolicy {
-    param([string]$Domain, [switch]$InlineOnly)
+    param([string]$Domain, [switch]$InlineOnly, [switch]$IncludeFallbacks)
 
     foreach ($rule in $script:rules) {
         if ($rule.Type -in @('DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-WILDCARD')) {
@@ -792,7 +860,11 @@ function Find-DomainPolicy {
             foreach ($nestedRule in Get-RuleSetRules $rule.Value) {
                 if ($nestedRule.Type -in @('DOMAIN', 'DOMAIN-SUFFIX', 'DOMAIN-KEYWORD', 'DOMAIN-WILDCARD')) {
                     if (Test-DomainMatch $Domain $nestedRule.Type $nestedRule.Value) {
-                        return $rule.Policy
+                        if (-not $IncludeFallbacks) { return $rule.Policy }
+                        # Every matching list before the first built-in match can win
+                        # if the preceding list(s) fail to load. Emit one per list.
+                        $rule.Policy
+                        break
                     }
                 }
             }
@@ -806,6 +878,46 @@ function Find-DomainPolicy {
 
 # These flows must also match when the remote lists are unavailable.
 $phoneRoutes = [ordered]@{
+    'xn--bnq297cix3a.cn' = 'DIRECT'
+    'long.weixin.qq.com' = 'DIRECT'
+    'mmsns.qpic.cn' = 'DIRECT'
+    'res.servicewechat.com' = 'DIRECT'
+    'api.mch.weixin.qq.com' = 'DIRECT'
+    'mobilegw.alipay.com' = 'Domestic'
+    'www.bankofchina.com' = 'Domestic'
+    'www.pingan.com' = 'Domestic'
+    'mobile.icbc.com.cn' = 'Domestic'
+    'www.boc.cn' = 'Domestic'
+    'www.douyin.com' = 'Domestic'
+    'p3-sign.douyinpic.com' = 'Domestic'
+    'sso.douyin.com' = 'Domestic'
+    'www.alipay.hk' = 'Global'
+    'www.bank-of-china.com' = 'Domestic'
+    'www.4008-517-517.cn' = 'Domestic'
+    'www.mcd.cn' = 'Domestic'
+    'www.mcdonalds.com.cn' = 'Domestic'
+    'www.samsung.com.cn' = 'Domestic'
+    'www.visa.cn' = 'Domestic'
+    'www.shanghaidisneyresort.com' = 'Domestic'
+    'shop.mcd.cn' = 'Domestic'
+    'shop.samsung.com.cn' = 'Domestic'
+    'www.icbcmanila.com.cn' = 'Global'
+    'www.icbcbr.com.br' = 'Global'
+    'www.icbcmoscow.ru' = 'Global'
+    'www.icbcparis.fr' = 'Global'
+    'www.icbcthai.com' = 'Global'
+    'www.icbcstandardbank.com' = 'Global'
+    'www.cmbwinglungbank.com' = 'Global'
+    'www.pingan.com.hk' = 'Global'
+    'paris.icbc.com.cn' = 'Global'
+    'moscow.icbc.com.cn' = 'Global'
+    'v.ttcdn-us.com' = 'TikTok'
+    'musemuse.cn' = 'TikTok'
+    'www.gstatic.cn' = 'Google'
+    'gsa.apple.com' = 'Apple'
+    'idmsa.apple.com' = 'Apple'
+    'account.apple.com' = 'Apple'
+    'appleid.cdn-apple.com' = 'Apple'
     'www.icloud.com' = 'Apple'
     'mail.icloud.com' = 'Apple'
     'www.icloud.com.cn' = 'DIRECT'
@@ -915,15 +1027,11 @@ $routeTests = $phoneRoutes + [ordered]@{
     'my.mdkj.lol' = 'Global'
     'vip.mdkj.lol' = 'Global'
     'weixin.qq.com' = 'DIRECT'
-    'long.weixin.qq.com' = 'DIRECT'
     'short.weixin.qq.com' = 'DIRECT'
-    'mmsns.qpic.cn' = 'DIRECT'
     'mmbiz.qpic.cn' = 'DIRECT'
     'filehelper.weixin.qq.com' = 'DIRECT'
     'wxapp.tc.qq.com' = 'DIRECT'
-    'res.servicewechat.com' = 'DIRECT'
     'weixin110.qq.com' = 'DIRECT'
-    'api.mch.weixin.qq.com' = 'DIRECT'
     'wx.tenpay.com' = 'DIRECT'
     'serviceweixin.com' = 'DIRECT'
     'wechatapp.com' = 'DIRECT'
@@ -937,7 +1045,6 @@ $routeTests = $phoneRoutes + [ordered]@{
     'vweixinf.tc.qq.com' = 'DIRECT'
     'apd-pcdnwxlogin.teg.tencent-cloud.net' = 'DIRECT'
     'www.alipay.com' = 'Domestic'
-    'mobilegw.alipay.com' = 'Domestic'
     'alipaydns.com' = 'Domestic'
     'alipaylog.com' = 'Domestic'
     'www.alipay.net' = 'Domestic'
@@ -953,20 +1060,16 @@ $routeTests = $phoneRoutes + [ordered]@{
     'www.chinaunionpay.com' = 'Domestic'
     'www.chinaunionpay.net' = 'Domestic'
     'www.chinapay.com' = 'Domestic'
-    'www.bankofchina.com' = 'Domestic'
     'www.cmbchina.com' = 'Domestic'
     'www.citicbank.com' = 'Domestic'
     'www.cebbank.com' = 'Domestic'
     'www.cib.com.cn' = 'Domestic'
-    'www.pingan.com' = 'Domestic'
     'www.hxb.com.cn' = 'Domestic'
     'www.spdb.com.cn' = 'Domestic'
     'www.cmbc.com.cn' = 'Domestic'
     'mobile.abchina.com' = 'Domestic'
     'mobile.ccb.com' = 'Domestic'
-    'www.boc.cn' = 'Domestic'
     'www.bankcomm.com' = 'Domestic'
-    'www.alipay.hk' = 'Global'
     'www.alipayhk.com' = 'Global'
     'www.alipaymo.com' = 'Global'
     'www.bochk.com' = 'Global'
@@ -1013,9 +1116,7 @@ $routeTests = $phoneRoutes + [ordered]@{
     'alipay.com.example.invalid' = 'Final'
     'www.paypal.com' = 'DIRECT'
     'www.paypal-mktg.com' = 'DIRECT'
-    'xn--bnq297cix3a.cn' = 'DIRECT'
     'api.braintreegateway.com' = 'DIRECT'
-    'www.douyin.com' = 'Domestic'
     'www.douyinec.com' = 'Domestic'
     'douyinact.com' = 'Domestic'
     'douyinact.net' = 'Domestic'
@@ -1024,11 +1125,9 @@ $routeTests = $phoneRoutes + [ordered]@{
     'www.jianyingmicro.com' = 'Domestic'
     'www.editorjianying.com' = 'Domestic'
     'www.editorjianyingk.com' = 'Domestic'
-    'sso.douyin.com' = 'Domestic'
     'douyinliving.com' = 'Domestic'
     'douyinvideo.net' = 'Domestic'
     'idouyinvod.com' = 'Domestic'
-    'p3-sign.douyinpic.com' = 'Domestic'
     'www.bytedance.com' = 'Domestic'
     'www.taobao.com' = 'Domestic'
     'www.jd.com' = 'Domestic'
@@ -1056,7 +1155,6 @@ $routeTests = $phoneRoutes + [ordered]@{
     'www.ximalaya.fm' = 'Domestic'
     'a-map.co' = 'Domestic'
     'hupu.gg' = 'Domestic'
-    'mobile.icbc.com.cn' = 'Domestic'
     'www.pinduoduo.com' = 'Domestic'
     'img.pddpic.com' = 'Domestic'
     'www.meituan.com' = 'Domestic'
@@ -1217,12 +1315,18 @@ $routeTests = $phoneRoutes + [ordered]@{
 }
 
 $routeFailures = @()
+$partialFailures = @()
 foreach ($entry in $routeTests.GetEnumerator()) {
-    $actual = Find-DomainPolicy $entry.Key
+    $policies = @(Find-DomainPolicy $entry.Key -IncludeFallbacks:($phoneRoutes.Contains($entry.Key)))
+    $actual = $policies[0]
+    foreach ($policy in $policies | Select-Object -Skip 1) {
+        if ($policy -ne $entry.Value) { $partialFailures += "$($entry.Key): expected $($entry.Value), got $policy" }
+    }
     if ($actual -ne $entry.Value) {
         $routeFailures += "$($entry.Key): expected $($entry.Value), got $actual"
     }
 }
+$checks += Add-Check 'phone-routes-partial-lists' (!$partialFailures) "tests=$($phoneRoutes.Count); $($partialFailures -join ' | ')"
 $routeDetail = if ($routeFailures.Count -gt 0) { $routeFailures -join ' | ' } else { 'none' }
 $checks += Add-Check 'representative-routing' ($routeFailures.Count -eq 0) "tests=$($routeTests.Count); errors=$($routeFailures.Count); $routeDetail"
 

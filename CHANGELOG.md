@@ -1,3 +1,11 @@
+# v3.0.5 — 2026-12-28
+
+- Keep nine individual WeChat IPv4 addresses direct and two additional TikTok domains on the selected proxy when remote lists are missing.
+- Prioritize the mainland Bank of China portal and selected mainland shopping and payment sites. Separate overseas banking and insurance hosts from mainland rules.
+- Limit the Google China redirects to the intended hostnames. Keep the existing iCloud media, Douyin, Meta, YouTube and DNS policies.
+- Check duplicate definitions, conflicting list entries and partial list availability. Reject an additional unconfirmed mainland IP range during refresh.
+- Update the profile and its 22 lists at their existing addresses. The home-screen node remains independent.
+
 # v3.0.4 — 2026-12-28
 
 - Route iCloud Shared Albums partitions, Photos, content delivery, setup, gateway, CloudKit, LivePhotosKit and mainland iCloud hosts under `apzones.com` directly before the Apple group. Retain the proxy for Private Relay and other Apple addresses.
